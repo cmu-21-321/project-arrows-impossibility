@@ -2,9 +2,21 @@
 Core definitions for Arrow's impossibility theorem.
 
 Used to prove the finite-electorate version of Arrow's theorem using weak preference orderings.
+
+The model is deliberately ordinal: a preference records only comparisons, not
+utilities or the strength of preferences. The types `Voter` and `Alternative` are left abstract,
+so that the theorem can be applied to any chosen definitions of voters and alternatives.
 -/
 
-structure Preference (Alternative : Type) where
+universe u v
+
+/--
+A weak preference relation on alternatives.
+
+Completeness (total) also permits indifference: for two alternatives, both directions
+may hold at once. The three fields are the defining laws of a complete preorder.
+-/
+structure Preference (Alternative : Type u) where
   weaklyPrefers : Alternative → Alternative → Prop
   refl : ∀ a, weaklyPrefers a a
   trans : ∀ {a b c}, weaklyPrefers a b → weaklyPrefers b c → weaklyPrefers a c
@@ -12,24 +24,39 @@ structure Preference (Alternative : Type) where
 
 namespace Preference
 
-def StrictlyPrefers {Alternative : Type}
+/--
+Strict preference means weak preference in one direction, but not the other.
+This derives strict comparison from the weak relation without adding a second relation.
+-/
+def StrictlyPrefers {Alternative : Type u}
     (preference : Preference Alternative) (a b : Alternative) : Prop :=
   preference.weaklyPrefers a b ∧ ¬ preference.weaklyPrefers b a
 
 end Preference
 
+/--
+A preference profile is a mapping from voters to their individual preferences over alternatives.
 
-abbrev PreferenceProfile (Voter : Type) (Alternative : Type) :=
+By default, this is a total function, so every voter must have a preference. This represents
+the assumption that every voter has a complete preference ordering over the alternatives,
+or unrestricted domain, which is stated as an assumption in the theorem statement.
+-/
+abbrev PreferenceProfile (Voter : Type v) (Alternative : Type u) :=
   Voter → Preference Alternative
 
-abbrev SocialWelfareFunction (Voter : Type) (Alternative : Type) :=
+/--
+A social welfare function takes a preference profile and produces a single preference ordering
+over the alternatives, representing the collective preference of society. This is the
+object of study in Arrow's theorem.
+-/
+abbrev SocialWelfareFunction (Voter : Type v) (Alternative : Type u) :=
   PreferenceProfile Voter Alternative → Preference Alternative
 
 
 /--
 Non-degeneracy assumption for Arrow's theorem: there are at least three distinct alternatives.
 -/
-def AtLeastThreeAlternatives (Alternative : Type) : Prop :=
+def AtLeastThreeAlternatives (Alternative : Type u) : Prop :=
   ∃ a b c : Alternative, a ≠ b ∧ a ≠ c ∧ b ≠ c
 
 
@@ -40,45 +67,61 @@ def AtLeastThreeAlternatives (Alternative : Type) : Prop :=
 
   The goal of Arrow's theorem is to show that no possible social welfare function exists
   which can satisfy all of these axioms simultaneously.
+
+  The axioms stated here are:
+  - Unanimity (the strict Pareto condition)
+  - Independence of Irrelevant Alternatives (IIA)
+  - Non-dictatorship
 -/
 
 /--
-Unanimity (the strict Pareto condition):
+Unanimity (the strict Pareto condition) Axiom: for any profile, if every voter strictly
+prefers alternative `a` to alternative `b`, then society also strictly prefers `a` to `b`.
 -/
-def Unanimity {Voter : Type} {Alternative : Type}
+def Unanimity {Voter : Type v} {Alternative : Type u}
     (socialWelfare : SocialWelfareFunction Voter Alternative) : Prop :=
   ∀ profile a b,
     (∀ voter, (profile voter).StrictlyPrefers a b) →
       (socialWelfare profile).StrictlyPrefers a b
 
 /--
-Helper: two preference orderings agree on the pair `{a, b}`.
+Two preference orderings `P` and `Q` agree on a pair of alternatives `a` and `b` if they
+have the same weak preference relation between `a` and `b` in both directions.
+
+Used to define the Independence of Irrelevant Alternatives (IIA) axiom.
 -/
-def AgreeOnPair {Alternative : Type}
+def AgreeOnPair {Alternative : Type u}
     (P Q : Preference Alternative) (a b : Alternative) : Prop :=
   (P.weaklyPrefers a b ↔ Q.weaklyPrefers a b) ∧
     (P.weaklyPrefers b a ↔ Q.weaklyPrefers b a)
 
 /--
-Independence of Irrelevant Alternatives (IIA):
+Independence of Irrelevant Alternatives (IIA) Axiom: for any two profiles `profile₁` and `profile₂`,
+if every voter agrees on the relative ranking of two alternatives `a` and `b`,
+then society also agrees on the relative ranking of `a` and `b`.
 -/
-def IndependenceOfIrrelevantAlternatives {Voter : Type} {Alternative : Type}
+def IndependenceOfIrrelevantAlternatives {Voter : Type v} {Alternative : Type u}
     (socialWelfare : SocialWelfareFunction Voter Alternative) : Prop :=
   ∀ profile₁ profile₂ a b,
     (∀ voter, AgreeOnPair (profile₁ voter) (profile₂ voter) a b) →
       AgreeOnPair (socialWelfare profile₁) (socialWelfare profile₂) a b
 
 /--
-Helper: defines the idea of a voter being a "dictator".
+A voter is a dictator if whenever they strictly prefer one alternative to
+another, society has that same strict preference at every profile.
+
+Used to define the Non-dictatorship axiom, which states that no voter is a dictator.
 -/
-def IsDictator {Voter : Type} {Alternative : Type}
+def IsDictator {Voter : Type v} {Alternative : Type u}
     (socialWelfare : SocialWelfareFunction Voter Alternative)
     (voter : Voter) : Prop :=
   ∀ profile a b,
-    (profile voter).StrictlyPrefers a b → (socialWelfare profile).StrictlyPrefers a b
+    (profile voter).StrictlyPrefers a b →
+      (socialWelfare profile).StrictlyPrefers a b
 
 /--
-Non-dictatorship: the negation of the existence of a dictator.
+Non-dictatorship Axiom: There does not exist a voter who is a dictator
+for the social welfare function.
 -/
 def NonDictatorship {Voter : Type} {Alternative : Type}
     (socialWelfare : SocialWelfareFunction Voter Alternative) : Prop :=

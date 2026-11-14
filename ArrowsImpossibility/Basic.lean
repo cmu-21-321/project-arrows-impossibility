@@ -24,15 +24,26 @@ structure Preference (Alternative : Type u) where
 
 namespace Preference
 
+section
+
+variable {Alternative : Type u}
+
+local notation "Pref" => Preference Alternative
+
 /--
 Strict preference means weak preference in one direction, but not the other.
 This derives strict comparison from the weak relation without adding a second relation.
 -/
-def StrictlyPrefers {Alternative : Type u}
-    (preference : Preference Alternative) (a b : Alternative) : Prop :=
-  preference.weaklyPrefers a b ∧ ¬ preference.weaklyPrefers b a
+def StrictlyPrefers (pref : Pref) (a b : Alternative) : Prop :=
+  pref.weaklyPrefers a b ∧ ¬ pref.weaklyPrefers b a
+
+end
 
 end Preference
+
+section
+
+variable {Voter : Type v} {Alternative : Type u}
 
 /--
 A preference profile is a mapping from voters to their individual preferences over alternatives.
@@ -52,11 +63,14 @@ object of study in Arrow's theorem.
 abbrev SocialWelfareFunction (Voter : Type v) (Alternative : Type u) :=
   PreferenceProfile Voter Alternative → Preference Alternative
 
+local notation "Pref" => Preference Alternative
+local notation "Profile" => PreferenceProfile Voter Alternative
+local notation "SWFunction" => SocialWelfareFunction Voter Alternative
 
 /--
 Non-degeneracy assumption for Arrow's theorem: there are at least three distinct alternatives.
 -/
-def AtLeastThreeAlternatives (Alternative : Type u) : Prop :=
+def AtLeastThreeAlternatives : Prop :=
   ∃ a b c : Alternative, a ≠ b ∧ a ≠ c ∧ b ≠ c
 
 
@@ -78,32 +92,29 @@ def AtLeastThreeAlternatives (Alternative : Type u) : Prop :=
 Unanimity (the strict Pareto condition) Axiom: for any profile, if every voter strictly
 prefers alternative `a` to alternative `b`, then society also strictly prefers `a` to `b`.
 -/
-def Unanimity {Voter : Type v} {Alternative : Type u}
-    (socialWelfare : SocialWelfareFunction Voter Alternative) : Prop :=
-  ∀ profile a b,
-    (∀ voter, (profile voter).StrictlyPrefers a b) →
+def Unanimity (socialWelfare : SWFunction) : Prop :=
+  ∀ (profile : Profile) (a b : Alternative),
+    (∀ (voter : Voter), (profile voter).StrictlyPrefers a b) →
       (socialWelfare profile).StrictlyPrefers a b
 
 /--
-Two preference orderings `P` and `Q` agree on a pair of alternatives `a` and `b` if they
-have the same weak preference relation between `a` and `b` in both directions.
+Two preference orderings `pref₁` and `pref₂` agree on a pair of alternatives `a` and `b`
+if they have the same weak preference relation between `a` and `b` in both directions.
 
 Used to define the Independence of Irrelevant Alternatives (IIA) axiom.
 -/
-def AgreeOnPair {Alternative : Type u}
-    (P Q : Preference Alternative) (a b : Alternative) : Prop :=
-  (P.weaklyPrefers a b ↔ Q.weaklyPrefers a b) ∧
-    (P.weaklyPrefers b a ↔ Q.weaklyPrefers b a)
+def AgreeOnPair (pref₁ pref₂ : Pref) (a b : Alternative) : Prop :=
+  (pref₁.weaklyPrefers a b ↔ pref₂.weaklyPrefers a b) ∧
+    (pref₁.weaklyPrefers b a ↔ pref₂.weaklyPrefers b a)
 
 /--
-Independence of Irrelevant Alternatives (IIA) Axiom: for any two profiles `profile₁` and `profile₂`,
-if every voter agrees on the relative ranking of two alternatives `a` and `b`,
-then society also agrees on the relative ranking of `a` and `b`.
+Independence of Irrelevant Alternatives (IIA) Axiom: for any two profiles `profile₁`
+and `profile₂`, if every voter agrees on the relative ranking of two alternatives
+`a` and `b`, then society also agrees on the relative ranking of `a` and `b`.
 -/
-def IndependenceOfIrrelevantAlternatives {Voter : Type v} {Alternative : Type u}
-    (socialWelfare : SocialWelfareFunction Voter Alternative) : Prop :=
-  ∀ profile₁ profile₂ a b,
-    (∀ voter, AgreeOnPair (profile₁ voter) (profile₂ voter) a b) →
+def IndependenceOfIrrelevantAlternatives (socialWelfare : SWFunction) : Prop :=
+  ∀ (profile₁ profile₂ : Profile) (a b : Alternative),
+    (∀ (voter : Voter), AgreeOnPair (profile₁ voter) (profile₂ voter) a b) →
       AgreeOnPair (socialWelfare profile₁) (socialWelfare profile₂) a b
 
 /--
@@ -112,10 +123,8 @@ another, society has that same strict preference at every profile.
 
 Used to define the Non-dictatorship axiom, which states that no voter is a dictator.
 -/
-def IsDictator {Voter : Type v} {Alternative : Type u}
-    (socialWelfare : SocialWelfareFunction Voter Alternative)
-    (voter : Voter) : Prop :=
-  ∀ profile a b,
+def IsDictator (socialWelfare : SWFunction) (voter : Voter) : Prop :=
+  ∀ (profile : Profile) (a b : Alternative),
     (profile voter).StrictlyPrefers a b →
       (socialWelfare profile).StrictlyPrefers a b
 
@@ -123,6 +132,7 @@ def IsDictator {Voter : Type v} {Alternative : Type u}
 Non-dictatorship Axiom: There does not exist a voter who is a dictator
 for the social welfare function.
 -/
-def NonDictatorship {Voter : Type} {Alternative : Type}
-    (socialWelfare : SocialWelfareFunction Voter Alternative) : Prop :=
-  ¬ ∃ voter, IsDictator socialWelfare voter
+def NonDictatorship (socialWelfare : SWFunction) : Prop :=
+  ¬ ∃ (voter : Voter), IsDictator socialWelfare voter
+
+end

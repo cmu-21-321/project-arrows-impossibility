@@ -41,6 +41,38 @@ This derives strict comparison from the weak relation without adding a second re
 def StrictlyPrefers (pref : Pref) (a b : Alternative) : Prop :=
   pref.weaklyPrefers a b ∧ ¬ pref.weaklyPrefers b a
 
+/--
+Strict preference is irreflexive: no alternative can be strictly preferred to itself.
+-/
+theorem strictlyPrefers_irrefl (pref : Pref) (a : Alternative) :
+    ¬ pref.StrictlyPrefers a a := by
+  intro haa
+  exact haa.2 haa.1
+
+/--
+Strict preference is asymmetric: if alternative `a` is strictly preferred to `b`,
+then `b` cannot be strictly preferred to `a`.
+-/
+theorem strictlyPrefers_asymm (pref : Pref) {a b : Alternative}
+    (hab : pref.StrictlyPrefers a b) :
+    ¬ pref.StrictlyPrefers b a := by
+  intro hba
+  exact hab.2 hba.1
+
+/--
+Strict preference is transitive: if alternative `a` is strictly preferred to `b`,
+and `b` is strictly preferred to `c`, then `a` is strictly preferred to `c`.
+-/
+theorem strictlyPrefers_trans (pref : Pref) {a b c : Alternative}
+    (hab : pref.StrictlyPrefers a b)
+    (hbc : pref.StrictlyPrefers b c) :
+    pref.StrictlyPrefers a c := by
+  constructor
+  · exact pref.trans hab.1 hbc.1
+  · intro hca
+    apply hab.2
+    exact pref.trans hbc.1 hca
+
 end
 
 end Preference

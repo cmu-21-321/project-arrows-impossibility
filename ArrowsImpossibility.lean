@@ -1,5 +1,9 @@
-import Mathlib.Data.Fintype.Defs
-import ArrowsImpossibility.Basic
+module
+
+public import Mathlib.Data.Fintype.Defs
+public import ArrowsImpossibility.Basic
+
+public section
 
 /-!
 The main theorem statement of Arrow's impossibility theorem, along with a

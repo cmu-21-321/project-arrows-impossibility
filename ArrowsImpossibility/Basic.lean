@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 /-!
 Core definitions for Arrow's impossibility theorem.
 

@@ -1,6 +1,10 @@
 import Mathlib.Data.Fintype.Defs
 import ArrowsImpossibility.Basic
 
+/-!
+The main theorem statement of Arrow's impossibility theorem, along with a
+helper lemma representing the positive form of the theorem.
+-/
 
 universe u v
 
@@ -9,17 +13,17 @@ section
 variable {Voter : Type v} {Alternative : Type u}
 
 lemma dictatorship_under_unanimity_and_iia
-    [Fintype Voter] [Nonempty Voter]
+    [Finite Voter] [Nonempty Voter]
     (socialWelfare : SocialWelfareFunction Voter Alternative)
-    (h_alternatives : AtLeastThreeAlternatives (Alternative := Alternative))
+    (h_alternatives : AtLeastThreeAlternatives Alternative)
     (h_unanimity : Unanimity socialWelfare)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare) :
     ∃ voter : Voter, IsDictator socialWelfare voter := by
   sorry
 
 theorem arrow_impossibility
-    [Fintype Voter] [Nonempty Voter]
-    (h_alternatives : AtLeastThreeAlternatives (Alternative := Alternative)) :
+    [Finite Voter] [Nonempty Voter]
+    (h_alternatives : AtLeastThreeAlternatives Alternative) :
     ¬ ∃ socialWelfare : SocialWelfareFunction Voter Alternative,
       Unanimity socialWelfare ∧
         IndependenceOfIrrelevantAlternatives socialWelfare ∧

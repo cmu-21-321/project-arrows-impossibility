@@ -70,7 +70,7 @@ local notation "SWFunction" => SocialWelfareFunction Voter Alternative
 /--
 Non-degeneracy assumption for Arrow's theorem: there are at least three distinct alternatives.
 -/
-def AtLeastThreeAlternatives : Prop :=
+def AtLeastThreeAlternatives (Alternative : Type u) : Prop :=
   ∃ a b c : Alternative, a ≠ b ∧ a ≠ c ∧ b ≠ c
 
 

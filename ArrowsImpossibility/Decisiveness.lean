@@ -3,8 +3,8 @@ module
 public import ArrowsImpossibility.Basic
 
 /-!
-Definitions for decisive coalitions, an object used in the
-finite-electorate proof of Arrow's theorem.
+Definitions for decisive coalitions, an object used in the finite-electorate
+proof of Arrow's theorem.
 -/
 
 @[expose] public section
@@ -31,10 +31,10 @@ The coalition containing the entire electorate (all voters are members).
 def allVotersCoalition : Coalition Voter := fun _ => True
 
 /--
-A coalition is decisive for `a` over `b` if society strictly prefers `a` to
-`b` whenever all members of the coalition strictly prefer `a` to `b`.
+A coalition is decisive over the ordered pair `(a, b)` if society strictly prefers
+`a` to `b` whenever all members of the coalition strictly prefer `a` to `b`.
 -/
-def IsDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter)
+def IsDecisiveOver (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (a b : Alternative) : Prop :=
   ∀ (profile : Profile),
     (∀ (voter : Voter), coalition voter →
@@ -42,11 +42,11 @@ def IsDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (socialWelfare profile).StrictlyPrefers a b
 
 /--
-A coalition is weakly decisive for `a` over `b` if society strictly prefers
-`a` to `b` whenever all coalition members strictly prefer `a` to `b` and
-all non-coalition members strictly prefer `b` to `a`.
+A coalition is weakly decisive over the ordered pair `(a, b)` if society
+strictly prefers `a` to `b` whenever all coalition members strictly prefer
+`a` to `b` and all non-coalition members strictly prefer `b` to `a`.
 -/
-def IsWeaklyDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter)
+def IsWeaklyDecisiveOver (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (a b : Alternative) : Prop :=
   ∀ (profile : Profile),
     (∀ (voter : Voter), coalition voter →
@@ -55,12 +55,40 @@ def IsWeaklyDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter)
       (profile voter).StrictlyPrefers b a) →
     (socialWelfare profile).StrictlyPrefers a b
 
+/--
+A coalition is decisive iff it is decisive over all ordered pairs.
+-/
+def IsDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter) : Prop :=
+  ∀ (a b : Alternative), IsDecisiveOver socialWelfare coalition a b
+
+/--
+A coalition is weakly decisive iff it is weakly decisive over all ordered pairs.
+-/
+def IsWeaklyDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter) : Prop :=
+  ∀ (a b : Alternative), IsWeaklyDecisiveOver socialWelfare coalition a b
+
+/--
+Unanimity makes the full electorate decisive, without any restriction on
+non-members' preferences.
+-/
+theorem all_voters_decisive_of_unanimity
+    (socialWelfare : SWFunction)
+    (h_unanimity : Unanimity socialWelfare)
+    : IsDecisive socialWelfare allVotersCoalition := by
+  intro a b profile h_members
+  apply h_unanimity profile a b
+  intro voter
+  exact h_members voter trivial
+
+/--
+Unanimity makes the full electorate weakly decisive; in this case the non-member
+condition is vacuous because the coalition contains every voter.
+-/
 theorem all_voters_weaklyDecisive_of_unanimity
     (socialWelfare : SWFunction)
     (h_unanimity : Unanimity socialWelfare)
-    (a b : Alternative) :
-    IsWeaklyDecisive socialWelfare allVotersCoalition a b := by
-  intro profile h_members _
+    : IsWeaklyDecisive socialWelfare allVotersCoalition := by
+  intro a b profile h_members _
   apply h_unanimity profile a b
   intro voter
   exact h_members voter trivial

@@ -1,7 +1,5 @@
 module
 
-@[expose] public section
-
 /-!
 Core definitions for Arrow's impossibility theorem.
 
@@ -11,6 +9,8 @@ The model is deliberately ordinal: a preference records only comparisons, not
 utilities or the strength of preferences. The types `Voter` and `Alternative` are left abstract,
 so that the theorem can be applied to any chosen definitions of voters and alternatives.
 -/
+
+@[expose] public section
 
 universe u v
 

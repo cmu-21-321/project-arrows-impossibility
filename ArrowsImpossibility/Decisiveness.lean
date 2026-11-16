@@ -76,7 +76,7 @@ def IsWeaklyDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter) 
   ∀ (a b : Alternative), a ≠ b → IsWeaklyDecisiveOver socialWelfare coalition a b
 
 def reverseProfile (profile : Profile) : Profile :=
-  fun voter => (profile voter).reverse
+  fun voter ↦ (profile voter).reverse
 
 theorem reverseProfile_reverse (profile : Profile) :
     reverseProfile (reverseProfile profile) = profile := by
@@ -86,7 +86,63 @@ theorem reverseProfile_reverse (profile : Profile) :
   rfl
 
 def reverseSocialWelfare (socialWelfare : SWFunction) : SWFunction :=
-  fun profile => (socialWelfare (reverseProfile profile)).reverse
+  fun profile ↦ (socialWelfare (reverseProfile profile)).reverse
+
+theorem decisiveOver_thirdAlternative_of_unanimity_iia
+    (socialWelfare : SWFunction) (coalition : Coalition Voter)
+    (h_unanimity : Unanimity socialWelfare)
+    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
+    {a b c : Alternative}
+    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
+    (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
+    IsDecisiveOver socialWelfare coalition c b := by
+  classical
+  intro profile h_members
+  have h_ba : b ≠ a := h_ab.symm
+  have h_cb : c ≠ b := h_bc.symm
+
+  let memberRank : Alternative → Nat :=
+    fun x ↦ if x = c then 2 else if x = a then 1 else 0
+  let cAboveBRank : Alternative → Nat :=
+    fun x ↦ if x = c then 2 else if x = b then 1 else 0
+  let bAboveCRank : Alternative → Nat :=
+    fun x ↦ if x = b then 2 else if x = c then 1 else 0
+  let tiedBCRank : Alternative → Nat :=
+    fun x ↦ if x = b ∨ x = c then 1 else 0
+
+  have member_a_b : (Preference.ofRank memberRank).StrictlyPrefers a b := by
+    apply (Preference.ofRank_strictlyPrefers_iff memberRank a b).2
+    simp only [h_bc, ↓reduceIte, h_ba, h_ac, Nat.lt_add_one, memberRank]
+  have member_c_a : (Preference.ofRank memberRank).StrictlyPrefers c a := by
+    apply (Preference.ofRank_strictlyPrefers_iff memberRank c a).2
+    simp only [h_ac, ↓reduceIte, Nat.lt_add_one, memberRank]
+  have member_c_b : (Preference.ofRank memberRank).StrictlyPrefers c b := by
+    apply (Preference.ofRank_strictlyPrefers_iff memberRank c b).2
+    simp only [h_bc, ↓reduceIte, h_ba, Nat.zero_lt_succ, memberRank]
+
+  have cAboveB_c_a : (Preference.ofRank cAboveBRank).StrictlyPrefers c a := by
+    apply (Preference.ofRank_strictlyPrefers_iff cAboveBRank c a).2
+    simp only [h_ac, ↓reduceIte, h_ab, Nat.zero_lt_succ, cAboveBRank]
+  have cAboveB_c_b : (Preference.ofRank cAboveBRank).StrictlyPrefers c b := by
+    apply (Preference.ofRank_strictlyPrefers_iff cAboveBRank c b).2
+    simp only [h_bc, ↓reduceIte, Nat.lt_add_one, cAboveBRank]
+  have bAboveC_c_a : (Preference.ofRank bAboveCRank).StrictlyPrefers c a := by
+    apply (Preference.ofRank_strictlyPrefers_iff bAboveCRank c a).2
+    simp only [h_ab, ↓reduceIte, h_ac, h_cb, Nat.lt_add_one, bAboveCRank]
+  have bAboveC_b_c : (Preference.ofRank bAboveCRank).StrictlyPrefers b c := by
+    apply (Preference.ofRank_strictlyPrefers_iff bAboveCRank b c).2
+    simp only [h_cb, ↓reduceIte, Nat.lt_add_one, bAboveCRank]
+  have tiedBC_c_a : (Preference.ofRank tiedBCRank).StrictlyPrefers c a := by
+    apply (Preference.ofRank_strictlyPrefers_iff tiedBCRank c a).2
+    simp only [h_ab, h_ac, or_self, ↓reduceIte, or_true, Nat.lt_add_one, tiedBCRank]
+  have tiedBC_c_b : (Preference.ofRank tiedBCRank).weaklyPrefers c b := by
+    apply (Preference.ofRank_weaklyPrefers_iff tiedBCRank c b).2
+    simp only [true_or, ↓reduceIte, or_true, Std.le_refl, tiedBCRank]
+  have tiedBC_b_c : (Preference.ofRank tiedBCRank).weaklyPrefers b c := by
+    apply (Preference.ofRank_weaklyPrefers_iff tiedBCRank b c).2
+    simp only [or_true, ↓reduceIte, true_or, Std.le_refl, tiedBCRank]
+
+  sorry
 
 /--
 A voter is a dictator exactly when their singleton coalition is decisive

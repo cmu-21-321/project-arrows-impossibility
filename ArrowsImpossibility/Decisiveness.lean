@@ -62,16 +62,31 @@ def IsWeaklyDecisiveOver (socialWelfare : SWFunction) (coalition : Coalition Vot
     (socialWelfare profile).StrictlyPrefers a b
 
 /--
-A coalition is decisive iff it is decisive over all ordered pairs.
+A coalition is decisive iff it is decisive over every ordered pair of distinct
+alternatives.
 -/
 def IsDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter) : Prop :=
-  ∀ (a b : Alternative), IsDecisiveOver socialWelfare coalition a b
+  ∀ (a b : Alternative), a ≠ b → IsDecisiveOver socialWelfare coalition a b
 
 /--
-A coalition is weakly decisive iff it is weakly decisive over all ordered pairs.
+A coalition is weakly decisive iff it is weakly decisive over every ordered pair
+of distinct alternatives.
 -/
 def IsWeaklyDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter) : Prop :=
-  ∀ (a b : Alternative), IsWeaklyDecisiveOver socialWelfare coalition a b
+  ∀ (a b : Alternative), a ≠ b → IsWeaklyDecisiveOver socialWelfare coalition a b
+
+def reverseProfile (profile : Profile) : Profile :=
+  fun voter => (profile voter).reverse
+
+theorem reverseProfile_reverse (profile : Profile) :
+    reverseProfile (reverseProfile profile) = profile := by
+  funext voter
+  apply Preference.ext
+  intro a b
+  rfl
+
+def reverseSocialWelfare (socialWelfare : SWFunction) : SWFunction :=
+  fun profile => (socialWelfare (reverseProfile profile)).reverse
 
 /--
 A voter is a dictator exactly when their singleton coalition is decisive
@@ -82,15 +97,19 @@ theorem isDictator_iff_singletonCoalition_isDecisive
     IsDictator socialWelfare voter ↔
       IsDecisive socialWelfare (singletonCoalition voter) := by
   constructor
-  · intro h_dictator a b profile h_members
+  · intro h_dictator a b _ profile h_members
     apply h_dictator profile a b
     exact h_members voter rfl
   · intro h_decisive profile a b h_voter
-    apply h_decisive a b profile
-    intro member h_member
-    change member = voter at h_member
-    subst member
-    exact h_voter
+    by_cases h_ab : a = b
+    · subst b
+      exfalso
+      exact (profile voter).strictlyPrefers_irrefl a h_voter
+    · apply h_decisive a b h_ab profile
+      intro member h_member
+      change member = voter at h_member
+      subst member
+      exact h_voter
 
 /--
 Unanimity makes the full electorate decisive, without any restriction on
@@ -100,7 +119,7 @@ theorem all_voters_decisive_of_unanimity
     (socialWelfare : SWFunction)
     (h_unanimity : Unanimity socialWelfare)
     : IsDecisive socialWelfare allVotersCoalition := by
-  intro a b profile h_members
+  intro a b _ profile h_members
   apply h_unanimity profile a b
   intro voter
   exact h_members voter trivial
@@ -113,7 +132,7 @@ theorem all_voters_weaklyDecisive_of_unanimity
     (socialWelfare : SWFunction)
     (h_unanimity : Unanimity socialWelfare)
     : IsWeaklyDecisive socialWelfare allVotersCoalition := by
-  intro a b profile h_members _
+  intro a b _ profile h_members _
   apply h_unanimity profile a b
   intro voter
   exact h_members voter trivial

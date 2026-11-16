@@ -26,6 +26,23 @@ structure Preference (Alternative : Type u) where
   trans : ∀ {a b c}, weaklyPrefers a b → weaklyPrefers b c → weaklyPrefers a c
   total : ∀ a b, weaklyPrefers a b ∨ weaklyPrefers b a
 
+/--
+Two preferences are equal when they have the same weak comparisons on every
+ordered pair. The preorder proofs are propositions, so proof irrelevance
+completes the extensionality argument.
+-/
+@[ext]
+theorem Preference.ext {Alternative : Type u} {P Q : Preference Alternative}
+    (h : ∀ a b, P.weaklyPrefers a b ↔ Q.weaklyPrefers a b) : P = Q := by
+  cases P with
+  | mk h_weakP _ _ _ =>
+    cases Q with
+    | mk h_weakQ _ _ _ =>
+      have hPQ : h_weakP = h_weakQ :=
+        funext fun a ↦ funext fun b ↦ propext (h a b)
+      subst h_weakQ
+      rfl
+
 namespace Preference
 
 section

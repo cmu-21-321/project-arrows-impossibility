@@ -42,6 +42,24 @@ def StrictlyPrefers (pref : Pref) (a b : Alternative) : Prop :=
   pref.weaklyPrefers a b ∧ ¬ pref.weaklyPrefers b a
 
 /--
+The reverse of a preference relation swaps the direction of weak preference.
+-/
+def reverse (pref : Pref) : Pref where
+  weaklyPrefers a b := pref.weaklyPrefers b a
+  refl a := pref.refl a
+  trans := by
+    intro a b c hab hbc
+    exact pref.trans hbc hab
+  total a b := pref.total b a
+
+/--
+The reverse of a preference relation swaps the direction of strict preference.
+-/
+theorem reverse_strictlyPrefers_iff (pref : Pref) (a b : Alternative) :
+    pref.reverse.StrictlyPrefers a b ↔ pref.StrictlyPrefers b a :=
+  Iff.rfl
+
+/--
 Strict preference is irreflexive: no alternative can be strictly preferred to itself.
 -/
 theorem strictlyPrefers_irrefl (pref : Pref) (a : Alternative) :
@@ -72,6 +90,34 @@ theorem strictlyPrefers_trans (pref : Pref) {a b c : Alternative}
   · intro hca
     apply hab.2
     exact pref.trans hbc.1 hca
+
+/--
+Composing weak preference on the first pair with strict preference on the
+second pair gives a strict preference across both pairs.
+-/
+theorem strictlyPrefers_trans_weak_left (pref : Pref) {a b c : Alternative}
+    (hab : pref.weaklyPrefers a b)
+    (hbc : pref.StrictlyPrefers b c) :
+    pref.StrictlyPrefers a c := by
+  constructor
+  · exact pref.trans hab hbc.1
+  · intro hca
+    apply hbc.2
+    exact pref.trans hca hab
+
+/--
+Composing strict preference on the first pair with weak preference on the
+second pair gives a strict preference across both pairs.
+-/
+theorem strictlyPrefers_trans_weak_right (pref : Pref) {a b c : Alternative}
+    (hab : pref.StrictlyPrefers a b)
+    (hbc : pref.weaklyPrefers b c) :
+    pref.StrictlyPrefers a c := by
+  constructor
+  · exact pref.trans hab.1 hbc
+  · intro hca
+    apply hab.2
+    exact pref.trans hbc hca
 
 end
 

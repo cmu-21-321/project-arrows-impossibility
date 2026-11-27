@@ -126,12 +126,14 @@ theorem decisiveOver_thirdAlternative_of_unanimity_iia
   have cAboveB_c_b : (Preference.ofRank cAboveBRank).StrictlyPrefers c b := by
     apply (Preference.ofRank_strictlyPrefers_iff cAboveBRank c b).2
     simp only [h_bc, ↓reduceIte, Nat.lt_add_one, cAboveBRank]
+
   have bAboveC_c_a : (Preference.ofRank bAboveCRank).StrictlyPrefers c a := by
     apply (Preference.ofRank_strictlyPrefers_iff bAboveCRank c a).2
     simp only [h_ab, ↓reduceIte, h_ac, h_cb, Nat.lt_add_one, bAboveCRank]
   have bAboveC_b_c : (Preference.ofRank bAboveCRank).StrictlyPrefers b c := by
     apply (Preference.ofRank_strictlyPrefers_iff bAboveCRank b c).2
     simp only [h_cb, ↓reduceIte, Nat.lt_add_one, bAboveCRank]
+
   have tiedBC_c_a : (Preference.ofRank tiedBCRank).StrictlyPrefers c a := by
     apply (Preference.ofRank_strictlyPrefers_iff tiedBCRank c a).2
     simp only [h_ab, h_ac, or_self, ↓reduceIte, or_true, Nat.lt_add_one, tiedBCRank]
@@ -142,7 +144,117 @@ theorem decisiveOver_thirdAlternative_of_unanimity_iia
     apply (Preference.ofRank_weaklyPrefers_iff tiedBCRank b c).2
     simp only [or_true, ↓reduceIte, true_or, Std.le_refl, tiedBCRank]
 
-  sorry
+  let changedProfile : Profile :=
+    fun voter ↦
+      if h_member : coalition voter then
+        Preference.ofRank memberRank
+      else if h_cb : (profile voter).weaklyPrefers c b then
+        if h_bc : (profile voter).weaklyPrefers b c then
+          Preference.ofRank tiedBCRank
+        else
+          Preference.ofRank cAboveBRank
+      else
+        Preference.ofRank bAboveCRank
+
+  have h_changed_members : ∀ voter, coalition voter →
+      (changedProfile voter).StrictlyPrefers a b := by
+    intro voter h_member
+    simpa only [dite_eq_ite, h_member, ↓reduceIte, changedProfile] using member_a_b
+
+  have h_changed_unanimous : ∀ voter,
+      (changedProfile voter).StrictlyPrefers c a := by
+    intro voter
+    by_cases h_member : coalition voter
+    · simpa only [dite_eq_ite, h_member, ↓reduceIte, changedProfile] using member_c_a
+    · by_cases h_cb_profile : (profile voter).weaklyPrefers c b
+      · by_cases h_bc_profile : (profile voter).weaklyPrefers b c
+        · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
+            changedProfile] using tiedBC_c_a
+        · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
+            changedProfile] using cAboveB_c_a
+      · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, changedProfile]
+          using bAboveC_c_a
+
+  have agreeOnStrictPair
+      {P Q : Preference Alternative} {x y : Alternative}
+      (hP : P.StrictlyPrefers x y) (hQ : Q.StrictlyPrefers x y) :
+      AgreeOnPair P Q x y := by
+    constructor
+    · constructor
+      · intro _
+        exact hQ.1
+      · intro _
+        exact hP.1
+    · constructor
+      · intro h
+        exact False.elim (hP.2 h)
+      · intro h
+        exact False.elim (hQ.2 h)
+
+  have h_profiles_agree : ∀ voter,
+      AgreeOnPair (profile voter) (changedProfile voter) c b := by
+    intro voter
+    by_cases h_member : coalition voter
+    · have h_original : (profile voter).StrictlyPrefers c b :=
+        h_members voter h_member
+      have h_changed : (changedProfile voter).StrictlyPrefers c b := by
+        simpa only [dite_eq_ite, h_member, ↓reduceIte, changedProfile] using member_c_b
+      exact agreeOnStrictPair h_original h_changed
+    · by_cases h_cb_profile : (profile voter).weaklyPrefers c b
+      · by_cases h_bc_profile : (profile voter).weaklyPrefers b c
+        · have h_changed_cb : (changedProfile voter).weaklyPrefers c b := by
+            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
+              changedProfile] using tiedBC_c_b
+          have h_changed_bc : (changedProfile voter).weaklyPrefers b c := by
+            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
+              changedProfile] using tiedBC_b_c
+          constructor
+          · constructor
+            · intro _
+              exact h_changed_cb
+            · intro _
+              exact h_cb_profile
+          · constructor
+            · intro _
+              exact h_changed_bc
+            · intro _
+              exact h_bc_profile
+        · have h_original : (profile voter).StrictlyPrefers c b :=
+            ⟨h_cb_profile, h_bc_profile⟩
+          have h_changed : (changedProfile voter).StrictlyPrefers c b := by
+            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
+              changedProfile] using cAboveB_c_b
+          exact agreeOnStrictPair h_original h_changed
+
+      · have h_bc_profile : (profile voter).weaklyPrefers b c := by
+          rcases (profile voter).total c b with h_weak_cb | h_weak_bc
+          · exact False.elim (h_cb_profile h_weak_cb)
+          · exact h_weak_bc
+        have h_original : (profile voter).StrictlyPrefers b c :=
+          ⟨h_bc_profile, h_cb_profile⟩
+        have h_changed : (changedProfile voter).StrictlyPrefers b c := by
+          simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, changedProfile]
+            using bAboveC_b_c
+        have h_agree_reverse := agreeOnStrictPair h_original h_changed
+        exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
+
+  have h_social_a_b :
+      (socialWelfare changedProfile).StrictlyPrefers a b :=
+    h_decisive changedProfile h_changed_members
+  have h_social_c_a :
+      (socialWelfare changedProfile).StrictlyPrefers c a :=
+    h_unanimity changedProfile c a h_changed_unanimous
+  have h_social_c_b :
+      (socialWelfare changedProfile).StrictlyPrefers c b :=
+    Preference.strictlyPrefers_trans (socialWelfare changedProfile)
+      h_social_c_a h_social_a_b
+  have h_social_agree :=
+    h_iia profile changedProfile c b h_profiles_agree
+
+  constructor
+  · exact h_social_agree.1.mpr h_social_c_b.1
+  · intro h_social_b_c
+    exact h_social_c_b.2 (h_social_agree.2.mp h_social_b_c)
 
 /--
 A voter is a dictator exactly when their singleton coalition is decisive

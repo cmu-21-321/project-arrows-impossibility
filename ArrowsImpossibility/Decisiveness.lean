@@ -367,6 +367,64 @@ theorem decisiveOver_secondAlternative_of_unanimity_iia
   exact h_social_prefers_a_c
 
 /--
+Field Expansion: if a coalition is decisive over one ordered pair of distinct
+alternatives, then it is decisive over every ordered pair of distinct alternatives.
+
+Uses the two decisiveness transfer theorems:
+- `decisiveOver_thirdAlternative_of_unanimity_iia`
+- `decisiveOver_secondAlternative_of_unanimity_iia`
+-/
+theorem fieldExpansion
+    (socialWelfare : SWFunction) (coalition : Coalition Voter)
+    (h_unanimity : Unanimity socialWelfare)
+    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
+    {a b c : Alternative}
+    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
+    (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
+    IsDecisive socialWelfare coalition := by
+  have firstTransfer
+      {x y z : Alternative}
+      (h_xy : x ≠ y) (h_xz : x ≠ z) (h_yz : y ≠ z)
+      (h_pair : IsDecisiveOver socialWelfare coalition x y) :
+      IsDecisiveOver socialWelfare coalition z y :=
+    decisiveOver_thirdAlternative_of_unanimity_iia
+      socialWelfare coalition h_unanimity h_iia h_xy h_xz h_yz h_pair
+  have secondTransfer
+      {x y z : Alternative}
+      (h_xy : x ≠ y) (h_xz : x ≠ z) (h_yz : y ≠ z)
+      (h_pair : IsDecisiveOver socialWelfare coalition x y) :
+      IsDecisiveOver socialWelfare coalition x z :=
+    decisiveOver_secondAlternative_of_unanimity_iia
+      socialWelfare coalition h_unanimity h_iia h_xy h_xz h_yz h_pair
+
+  have h_c_b :=
+    firstTransfer h_ab h_ac h_bc h_decisive
+  have h_c_a :=
+    secondTransfer h_bc.symm h_ac.symm h_ab.symm h_c_b
+  have h_b_a :=
+    firstTransfer h_ac.symm h_bc.symm h_ab h_c_a
+
+  intro x y h_xy
+  by_cases h_xa : x = a
+  · subst x
+    by_cases h_yb : y = b
+    · subst y
+      exact h_decisive
+    · exact secondTransfer h_ab h_xy (Ne.symm h_yb) h_decisive
+  · by_cases h_xb : x = b
+    · subst x
+      by_cases h_ya : y = a
+      · subst y
+        exact h_b_a
+      · exact secondTransfer h_ab.symm h_xy (Ne.symm h_ya) h_b_a
+    · have h_x_b :=
+        firstTransfer h_ab (Ne.symm h_xa) (Ne.symm h_xb) h_decisive
+      by_cases h_yb : y = b
+      · subst y
+        exact h_x_b
+      · exact secondTransfer h_xb h_xy (Ne.symm h_yb) h_x_b
+
+/--
 A voter is a dictator exactly when their singleton coalition is decisive
 for every ordered pair.
 -/

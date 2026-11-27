@@ -75,19 +75,83 @@ of distinct alternatives.
 def IsWeaklyDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter) : Prop :=
   ∀ (a b : Alternative), a ≠ b → IsWeaklyDecisiveOver socialWelfare coalition a b
 
-def reverseProfile (profile : Profile) : Profile :=
+private def reverseProfile (profile : Profile) : Profile :=
   fun voter ↦ (profile voter).reverse
 
-theorem reverseProfile_reverse (profile : Profile) :
+private theorem reverseProfile_reverse (profile : Profile) :
     reverseProfile (reverseProfile profile) = profile := by
   funext voter
   apply Preference.ext
   intro a b
   rfl
 
-def reverseSocialWelfare (socialWelfare : SWFunction) : SWFunction :=
+private def reverseSocialWelfare (socialWelfare : SWFunction) : SWFunction :=
   fun profile ↦ (socialWelfare (reverseProfile profile)).reverse
 
+private theorem reverseSocialWelfare_unanimity
+    (socialWelfare : SWFunction)
+    (h_unanimity : Unanimity socialWelfare) :
+    Unanimity (reverseSocialWelfare socialWelfare) := by
+  intro profile a b h_profile
+  change ((socialWelfare (reverseProfile profile)).reverse).StrictlyPrefers a b
+  simp only [Preference.reverse_strictlyPrefers_iff]
+  apply h_unanimity (reverseProfile profile) b a
+  intro voter
+  exact (Preference.reverse_strictlyPrefers_iff (profile voter) b a).2
+    (h_profile voter)
+
+private theorem reverseSocialWelfare_iia
+    (socialWelfare : SWFunction)
+    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare) :
+    IndependenceOfIrrelevantAlternatives (reverseSocialWelfare socialWelfare) := by
+  intro profile₁ profile₂ a b h_profiles_agree
+  have h_reversed_profiles_agree :
+      ∀ voter, AgreeOnPair (reverseProfile profile₁ voter)
+        (reverseProfile profile₂ voter) a b := by
+    intro voter
+    rcases h_profiles_agree voter with ⟨h_ab, h_ba⟩
+    exact ⟨h_ba, h_ab⟩
+  have h_social_agree :=
+    h_iia (reverseProfile profile₁) (reverseProfile profile₂) a b
+      h_reversed_profiles_agree
+  change AgreeOnPair
+    ((socialWelfare (reverseProfile profile₁)).reverse)
+    ((socialWelfare (reverseProfile profile₂)).reverse) a b
+  exact ⟨h_social_agree.2, h_social_agree.1⟩
+
+private theorem reverseSocialWelfare_decisiveOver
+    (socialWelfare : SWFunction) (coalition : Coalition Voter)
+    {a b : Alternative}
+    (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
+    IsDecisiveOver (reverseSocialWelfare socialWelfare) coalition b a := by
+  intro profile h_members
+  have h_reversed_members : ∀ voter, coalition voter →
+      (reverseProfile profile voter).StrictlyPrefers a b := by
+    intro voter h_member
+    exact (Preference.reverse_strictlyPrefers_iff (profile voter) a b).2
+      (h_members voter h_member)
+  have h_social_prefers_a_b :=
+    h_decisive (reverseProfile profile) h_reversed_members
+  change ((socialWelfare (reverseProfile profile)).reverse).StrictlyPrefers b a
+  exact (Preference.reverse_strictlyPrefers_iff
+    (socialWelfare (reverseProfile profile)) b a).2 h_social_prefers_a_b
+
+/--
+Decisiveness transfers to a third alternative in the first position. If a coalition
+is decisive over the ordered pair `(a, b)`, then it is also decisive over the
+ordered pair `(c, b)` for any third alternative `c`.
+
+The proof first constructs a new profile in which the all coalition members rank `a`
+above `b`, and all other voters rank `b` above `a`. The new profile is constructed
+in such a way that the coalition members rank `c` above `a`, and all other voters
+rank `a` above `c`.
+
+By unanimity, society must strictly prefer `c` to `a`, and by the decisiveness of the
+coalition over `(a, b)`, society must strictly prefer `a` to `b`. By transitivity,
+society must strictly prefer `c` to `b`. Finally, independence of irrelevant
+alternatives ensures that this social preference between `c` and `b` holds in
+the original profile as well.
+-/
 theorem decisiveOver_thirdAlternative_of_unanimity_iia
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)
@@ -255,6 +319,52 @@ theorem decisiveOver_thirdAlternative_of_unanimity_iia
   · exact h_social_agree.1.mpr h_social_c_b.1
   · intro h_social_b_c
     exact h_social_c_b.2 (h_social_agree.2.mp h_social_b_c)
+
+/--
+Decisiveness also transfers to a third alternative in the second position.
+If a coalition is decisive over the ordered pair `(a, b)`, then it is also
+decisive over the ordered pair `(a, c)` for any third alternative `c`.
+
+The proof uses a similar construction to the theorem
+`decisiveOver_thirdAlternative_of_unanimity_iia`, but applies it to the
+reversed social welfare function, which flips the order of alternatives
+in the social preference. This allows the transfer of decisiveness
+to the second position instead of the first.
+-/
+theorem decisiveOver_secondAlternative_of_unanimity_iia
+    (socialWelfare : SWFunction) (coalition : Coalition Voter)
+    (h_unanimity : Unanimity socialWelfare)
+    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
+    {a b c : Alternative}
+    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
+    (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
+    IsDecisiveOver socialWelfare coalition a c := by
+  have h_reversed_unanimity :=
+    reverseSocialWelfare_unanimity socialWelfare h_unanimity
+  have h_reversed_iia := reverseSocialWelfare_iia socialWelfare h_iia
+  have h_reversed_decisive :=
+    reverseSocialWelfare_decisiveOver socialWelfare coalition h_decisive
+  have h_reversed_transfer :=
+    decisiveOver_thirdAlternative_of_unanimity_iia
+      (reverseSocialWelfare socialWelfare) coalition
+      h_reversed_unanimity h_reversed_iia
+      (a := b) (b := a) (c := c)
+      h_ab.symm h_bc h_ac h_reversed_decisive
+
+  intro profile h_members
+  have h_reversed_members : ∀ voter, coalition voter →
+      (reverseProfile profile voter).StrictlyPrefers c a := by
+    intro voter h_member
+    exact (Preference.reverse_strictlyPrefers_iff (profile voter) c a).2
+      (h_members voter h_member)
+  have h_reversed_social_prefers_c_a :=
+    h_reversed_transfer (reverseProfile profile) h_reversed_members
+  have h_social_prefers_a_c :=
+    (Preference.reverse_strictlyPrefers_iff
+      (socialWelfare (reverseProfile (reverseProfile profile))) c a).1
+      h_reversed_social_prefers_c_a
+  rw [reverseProfile_reverse] at h_social_prefers_a_c
+  exact h_social_prefers_a_c
 
 /--
 A voter is a dictator exactly when their singleton coalition is decisive

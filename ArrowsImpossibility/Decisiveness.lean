@@ -425,6 +425,172 @@ theorem fieldExpansion
       · exact secondTransfer h_xb h_xy (Ne.symm h_yb) h_x_b
 
 /--
+Group Contraction (weakly decisive): if a coalition is decisive over an ordered
+pair of alternatives `(a, b)`, and the coalition is partitioned into two disjoint
+parts, then at least one of the two parts is weakly decisive over one of the
+ordered pairs `(a, c)` or `(c, b)` for any third alternative `c`.
+
+The proof constructs a three-alternative profile in which all members of the
+coalition strictly prefer `a` to `b`, all members of the first part strictly
+prefer `a` to `c`, and all members of the second part strictly prefer `c` to `b`.
+By the decisiveness of the coalition over `(a, b)`, society strictly prefers `a`
+to `b`. By unanimity, society strictly prefers `c` to `a` or `b` to `c`. By
+transitivity, society strictly prefers `c` to `b` or `a` to `c`.
+-/
+theorem groupContraction_weaklyDecisive
+    (socialWelfare : SWFunction) (coalition firstPart secondPart : Coalition Voter)
+    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
+    {a b c : Alternative}
+    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
+    (h_decisive : IsDecisiveOver socialWelfare coalition a b)
+    (h_partition : ∀ voter, coalition voter ↔ firstPart voter ∨ secondPart voter)
+    (h_disjoint : ∀ voter, ¬ (firstPart voter ∧ secondPart voter)) :
+    IsWeaklyDecisiveOver socialWelfare firstPart a c ∨
+      IsWeaklyDecisiveOver socialWelfare secondPart c b := by
+  classical
+  let firstRank : Alternative → Nat :=
+    fun x ↦ if x = a then 2 else if x = b then 1 else 0
+  let secondRank : Alternative → Nat :=
+    fun x ↦ if x = c then 2 else if x = a then 1 else 0
+  let outsideRank : Alternative → Nat :=
+    fun x ↦ if x = b then 2 else if x = c then 1 else 0
+
+  have firstRank_a : firstRank a = 2 := by
+    simp only [↓reduceIte, firstRank]
+  have firstRank_b : firstRank b = 1 := by
+    simp only [h_ab.symm, ↓reduceIte, firstRank]
+  have firstRank_c : firstRank c = 0 := by
+    simp only [h_ac.symm, ↓reduceIte, h_bc.symm, firstRank]
+
+  have first_a_b : (Preference.ofRank firstRank).StrictlyPrefers a b := by
+    apply (Preference.ofRank_strictlyPrefers_iff firstRank a b).2
+    rw [firstRank_a, firstRank_b]
+    exact Nat.lt_succ_self 1
+  have first_a_c : (Preference.ofRank firstRank).StrictlyPrefers a c := by
+    apply (Preference.ofRank_strictlyPrefers_iff firstRank a c).2
+    rw [firstRank_a, firstRank_c]
+    exact Nat.zero_lt_succ 1
+  have first_b_c : (Preference.ofRank firstRank).StrictlyPrefers b c := by
+    apply (Preference.ofRank_strictlyPrefers_iff firstRank b c).2
+    rw [firstRank_b, firstRank_c]
+    exact Nat.zero_lt_one
+
+  have second_a_b : (Preference.ofRank secondRank).StrictlyPrefers a b := by
+    apply (Preference.ofRank_strictlyPrefers_iff secondRank a b).2
+    simp only [h_bc, ↓reduceIte, h_ab.symm, h_ac, zero_lt_one, secondRank]
+  have second_c_a : (Preference.ofRank secondRank).StrictlyPrefers c a := by
+    apply (Preference.ofRank_strictlyPrefers_iff secondRank c a).2
+    simp only [h_ac, ↓reduceIte, Nat.lt_add_one, secondRank]
+  have second_c_b : (Preference.ofRank secondRank).StrictlyPrefers c b := by
+    apply (Preference.ofRank_strictlyPrefers_iff secondRank c b).2
+    simp only [h_bc, ↓reduceIte, h_ab.symm, Nat.zero_lt_succ, secondRank]
+
+  have outside_c_a : (Preference.ofRank outsideRank).StrictlyPrefers c a := by
+    apply (Preference.ofRank_strictlyPrefers_iff outsideRank c a).2
+    simp only [h_ab, ↓reduceIte, h_ac, h_bc.symm, zero_lt_one, outsideRank]
+  have outside_b_c : (Preference.ofRank outsideRank).StrictlyPrefers b c := by
+    apply (Preference.ofRank_strictlyPrefers_iff outsideRank b c).2
+    simp only [h_bc.symm, ↓reduceIte, Nat.lt_add_one, outsideRank]
+
+  let profile : Profile :=
+    fun voter ↦
+      if firstPart voter then Preference.ofRank firstRank
+      else if secondPart voter then Preference.ofRank secondRank
+      else Preference.ofRank outsideRank
+
+  have h_members : ∀ voter, coalition voter →
+      (profile voter).StrictlyPrefers a b := by
+    intro voter h_member
+    rcases (h_partition voter).mp h_member with h_first | h_second
+    · simpa only [h_first, ↓reduceIte, profile] using first_a_b
+    · have h_not_first : ¬ firstPart voter := by
+        intro h_first
+        exact h_disjoint voter ⟨h_first, h_second⟩
+      simpa only [h_not_first, ↓reduceIte, h_second, profile, gt_iff_lt]
+        using second_a_b
+
+  have h_social_a_b : (socialWelfare profile).StrictlyPrefers a b :=
+    h_decisive profile h_members
+
+  have agreeOnStrictPair
+      {P Q : Preference Alternative} {x y : Alternative}
+      (hP : P.StrictlyPrefers x y) (hQ : Q.StrictlyPrefers x y) :
+      AgreeOnPair P Q x y := by
+    constructor
+    · constructor
+      · intro _
+        exact hQ.1
+      · intro _
+        exact hP.1
+    · constructor
+      · intro h
+        exact False.elim (hP.2 h)
+      · intro h
+        exact False.elim (hQ.2 h)
+
+  by_cases h_social_a_c : (socialWelfare profile).StrictlyPrefers a c
+  · left
+    intro otherProfile h_first h_not_first
+    have h_profiles_agree : ∀ voter,
+        AgreeOnPair (otherProfile voter) (profile voter) a c := by
+      intro voter
+      by_cases h_first_voter : firstPart voter
+      · exact agreeOnStrictPair (h_first voter h_first_voter) (by
+          simpa only [h_first_voter, ↓reduceIte, profile] using first_a_c)
+      · have h_profile_reverse : (profile voter).StrictlyPrefers c a := by
+          by_cases h_second_voter : secondPart voter
+          · simpa only [h_first_voter, ↓reduceIte, h_second_voter, profile]
+              using second_c_a
+          · simpa only [h_first_voter, ↓reduceIte, h_second_voter, profile]
+              using outside_c_a
+        have h_agree_reverse :=
+          agreeOnStrictPair (h_not_first voter h_first_voter) h_profile_reverse
+        exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
+    have h_social_agree :=
+      h_iia otherProfile profile a c h_profiles_agree
+    constructor
+    · exact h_social_agree.1.mpr h_social_a_c.1
+    · intro h_social_c_a
+      exact h_social_a_c.2 (h_social_agree.2.mp h_social_c_a)
+
+  · right
+    have h_social_c_a : (socialWelfare profile).weaklyPrefers c a := by
+      rcases (socialWelfare profile).total a c with h_a_c | h_c_a
+      · by_cases h_c_a : (socialWelfare profile).weaklyPrefers c a
+        · exact h_c_a
+        · exact False.elim (h_social_a_c ⟨h_a_c, h_c_a⟩)
+      · exact h_c_a
+    have h_social_c_b : (socialWelfare profile).StrictlyPrefers c b :=
+      Preference.strictlyPrefers_trans_weak_left
+        (socialWelfare profile) h_social_c_a h_social_a_b
+    intro otherProfile h_second h_not_second
+    have h_profiles_agree : ∀ voter,
+        AgreeOnPair (otherProfile voter) (profile voter) c b := by
+      intro voter
+      by_cases h_second_voter : secondPart voter
+      · have h_profile_forward : (profile voter).StrictlyPrefers c b := by
+          have h_not_first : ¬ firstPart voter := by
+            intro h_first
+            exact h_disjoint voter ⟨h_first, h_second_voter⟩
+          simpa only [h_not_first, ↓reduceIte, h_second_voter,
+            profile, gt_iff_lt] using second_c_b
+        exact agreeOnStrictPair (h_second voter h_second_voter) h_profile_forward
+      · have h_profile_reverse : (profile voter).StrictlyPrefers b c := by
+          by_cases h_first_voter : firstPart voter
+          · simpa only [h_first_voter, ↓reduceIte, profile] using first_b_c
+          · simpa only [h_first_voter, ↓reduceIte, h_second_voter, profile]
+              using outside_b_c
+        have h_agree_reverse :=
+          agreeOnStrictPair (h_not_second voter h_second_voter) h_profile_reverse
+        exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
+    have h_social_agree :=
+      h_iia otherProfile profile c b h_profiles_agree
+    constructor
+    · exact h_social_agree.1.mpr h_social_c_b.1
+    · intro h_social_b_c
+      exact h_social_c_b.2 (h_social_agree.2.mp h_social_b_c)
+
+/--
 A voter is a dictator exactly when their singleton coalition is decisive
 for every ordered pair.
 -/

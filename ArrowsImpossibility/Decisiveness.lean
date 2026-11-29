@@ -78,10 +78,26 @@ of distinct alternatives.
 def IsWeaklyDecisive (socialWelfare : SWFunction) (coalition : Coalition Voter) : Prop :=
   ∀ (a b : Alternative), a ≠ b → IsWeaklyDecisiveOver socialWelfare coalition a b
 
+private lemma agreeOnPair_of_strictlyPrefers
+    {P Q : Preference Alternative} {a b : Alternative}
+    (hP : P.StrictlyPrefers a b) (hQ : Q.StrictlyPrefers a b) :
+    AgreeOnPair P Q a b := by
+  constructor
+  · constructor
+    · intro _
+      exact hQ.1
+    · intro _
+      exact hP.1
+  · constructor
+    · intro h
+      exact False.elim (hP.2 h)
+    · intro h
+      exact False.elim (hQ.2 h)
+
 private def reverseProfile (profile : Profile) : Profile :=
   fun voter ↦ (profile voter).reverse
 
-private theorem reverseProfile_reverse (profile : Profile) :
+private lemma reverseProfile_reverse (profile : Profile) :
     reverseProfile (reverseProfile profile) = profile := by
   funext voter
   apply Preference.ext
@@ -91,7 +107,7 @@ private theorem reverseProfile_reverse (profile : Profile) :
 private def reverseSocialWelfare (socialWelfare : SWFunction) : SWFunction :=
   fun profile ↦ (socialWelfare (reverseProfile profile)).reverse
 
-private theorem reverseSocialWelfare_unanimity
+private lemma reverseSocialWelfare_unanimity
     (socialWelfare : SWFunction)
     (h_unanimity : Unanimity socialWelfare) :
     Unanimity (reverseSocialWelfare socialWelfare) := by
@@ -103,7 +119,7 @@ private theorem reverseSocialWelfare_unanimity
   exact (Preference.reverse_strictlyPrefers_iff (profile voter) b a).2
     (h_profile voter)
 
-private theorem reverseSocialWelfare_iia
+private lemma reverseSocialWelfare_iia
     (socialWelfare : SWFunction)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare) :
     IndependenceOfIrrelevantAlternatives (reverseSocialWelfare socialWelfare) := by
@@ -122,7 +138,7 @@ private theorem reverseSocialWelfare_iia
     ((socialWelfare (reverseProfile profile₂)).reverse) a b
   exact ⟨h_social_agree.2, h_social_agree.1⟩
 
-private theorem reverseSocialWelfare_decisiveOver
+private lemma reverseSocialWelfare_decisiveOver
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     {a b : Alternative}
     (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
@@ -155,7 +171,7 @@ society must strictly prefer `c` to `b`. Finally, independence of irrelevant
 alternatives ensures that this social preference between `c` and `b` holds in
 the original profile as well.
 -/
-theorem decisiveOver_thirdAlternative_of_unanimity_iia
+lemma decisiveOver_thirdAlternative_of_unanimity_iia
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
@@ -242,22 +258,6 @@ theorem decisiveOver_thirdAlternative_of_unanimity_iia
       · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, changedProfile]
           using bAboveC_c_a
 
-  have agreeOnStrictPair
-      {P Q : Preference Alternative} {x y : Alternative}
-      (hP : P.StrictlyPrefers x y) (hQ : Q.StrictlyPrefers x y) :
-      AgreeOnPair P Q x y := by
-    constructor
-    · constructor
-      · intro _
-        exact hQ.1
-      · intro _
-        exact hP.1
-    · constructor
-      · intro h
-        exact False.elim (hP.2 h)
-      · intro h
-        exact False.elim (hQ.2 h)
-
   have h_profiles_agree : ∀ voter,
       AgreeOnPair (profile voter) (changedProfile voter) c b := by
     intro voter
@@ -266,7 +266,7 @@ theorem decisiveOver_thirdAlternative_of_unanimity_iia
         h_members voter h_member
       have h_changed : (changedProfile voter).StrictlyPrefers c b := by
         simpa only [dite_eq_ite, h_member, ↓reduceIte, changedProfile] using member_c_b
-      exact agreeOnStrictPair h_original h_changed
+      exact agreeOnPair_of_strictlyPrefers h_original h_changed
     · by_cases h_cb_profile : (profile voter).weaklyPrefers c b
       · by_cases h_bc_profile : (profile voter).weaklyPrefers b c
         · have h_changed_cb : (changedProfile voter).weaklyPrefers c b := by
@@ -291,7 +291,7 @@ theorem decisiveOver_thirdAlternative_of_unanimity_iia
           have h_changed : (changedProfile voter).StrictlyPrefers c b := by
             simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
               changedProfile] using cAboveB_c_b
-          exact agreeOnStrictPair h_original h_changed
+          exact agreeOnPair_of_strictlyPrefers h_original h_changed
 
       · have h_bc_profile : (profile voter).weaklyPrefers b c := by
           rcases (profile voter).total c b with h_weak_cb | h_weak_bc
@@ -302,7 +302,7 @@ theorem decisiveOver_thirdAlternative_of_unanimity_iia
         have h_changed : (changedProfile voter).StrictlyPrefers b c := by
           simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, changedProfile]
             using bAboveC_b_c
-        have h_agree_reverse := agreeOnStrictPair h_original h_changed
+        have h_agree_reverse := agreeOnPair_of_strictlyPrefers h_original h_changed
         exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
 
   have h_social_a_b :
@@ -328,13 +328,13 @@ Decisiveness also transfers to a third alternative in the second position.
 If a coalition is decisive over the ordered pair `(a, b)`, then it is also
 decisive over the ordered pair `(a, c)` for any third alternative `c`.
 
-The proof uses a similar construction to the theorem
+The proof uses a similar construction to the lemma
 `decisiveOver_thirdAlternative_of_unanimity_iia`, but applies it to the
 reversed social welfare function, which flips the order of alternatives
 in the social preference. This allows the transfer of decisiveness
 to the second position instead of the first.
 -/
-theorem decisiveOver_secondAlternative_of_unanimity_iia
+lemma decisiveOver_secondAlternative_of_unanimity_iia
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
@@ -436,11 +436,14 @@ ordered pairs `(a, c)` or `(c, b)` for any third alternative `c`.
 The proof constructs a three-alternative profile in which all members of the
 coalition strictly prefer `a` to `b`, all members of the first part strictly
 prefer `a` to `c`, and all members of the second part strictly prefer `c` to `b`.
-By the decisiveness of the coalition over `(a, b)`, society strictly prefers `a`
-to `b`. By unanimity, society strictly prefers `c` to `a` or `b` to `c`. By
-transitivity, society strictly prefers `c` to `b` or `a` to `c`.
+The coalition's decisiveness yields society's strict preference for `a` over `b`.
+If society strictly prefers `a` to `c`, independence of irrelevant alternatives
+transfers that comparison to profiles witnessing weak decisiveness of the first
+part. Otherwise, completeness gives a weak preference for `c` over `a`, and
+transitivity yields a strict preference for `c` over `b`; independence of
+irrelevant alternatives then gives weak decisiveness of the second part.
 -/
-theorem groupContraction_weaklyDecisive
+lemma groupContraction_weaklyDecisive
     (socialWelfare : SWFunction) (coalition firstPart secondPart : Coalition Voter)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
     {a b c : Alternative}
@@ -515,22 +518,6 @@ theorem groupContraction_weaklyDecisive
   have h_social_a_b : (socialWelfare profile).StrictlyPrefers a b :=
     h_decisive profile h_members
 
-  have agreeOnStrictPair
-      {P Q : Preference Alternative} {x y : Alternative}
-      (hP : P.StrictlyPrefers x y) (hQ : Q.StrictlyPrefers x y) :
-      AgreeOnPair P Q x y := by
-    constructor
-    · constructor
-      · intro _
-        exact hQ.1
-      · intro _
-        exact hP.1
-    · constructor
-      · intro h
-        exact False.elim (hP.2 h)
-      · intro h
-        exact False.elim (hQ.2 h)
-
   by_cases h_social_a_c : (socialWelfare profile).StrictlyPrefers a c
   · left
     intro otherProfile h_first h_not_first
@@ -538,7 +525,7 @@ theorem groupContraction_weaklyDecisive
         AgreeOnPair (otherProfile voter) (profile voter) a c := by
       intro voter
       by_cases h_first_voter : firstPart voter
-      · exact agreeOnStrictPair (h_first voter h_first_voter) (by
+      · exact agreeOnPair_of_strictlyPrefers (h_first voter h_first_voter) (by
           simpa only [h_first_voter, ↓reduceIte, profile] using first_a_c)
       · have h_profile_reverse : (profile voter).StrictlyPrefers c a := by
           by_cases h_second_voter : secondPart voter
@@ -547,7 +534,7 @@ theorem groupContraction_weaklyDecisive
           · simpa only [h_first_voter, ↓reduceIte, h_second_voter, profile]
               using outside_c_a
         have h_agree_reverse :=
-          agreeOnStrictPair (h_not_first voter h_first_voter) h_profile_reverse
+          agreeOnPair_of_strictlyPrefers (h_not_first voter h_first_voter) h_profile_reverse
         exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
     have h_social_agree :=
       h_iia otherProfile profile a c h_profiles_agree
@@ -577,14 +564,14 @@ theorem groupContraction_weaklyDecisive
             exact h_disjoint voter ⟨h_first, h_second_voter⟩
           simpa only [h_not_first, ↓reduceIte, h_second_voter,
             profile, gt_iff_lt] using second_c_b
-        exact agreeOnStrictPair (h_second voter h_second_voter) h_profile_forward
+        exact agreeOnPair_of_strictlyPrefers (h_second voter h_second_voter) h_profile_forward
       · have h_profile_reverse : (profile voter).StrictlyPrefers b c := by
           by_cases h_first_voter : firstPart voter
           · simpa only [h_first_voter, ↓reduceIte, profile] using first_b_c
           · simpa only [h_first_voter, ↓reduceIte, h_second_voter, profile]
               using outside_b_c
         have h_agree_reverse :=
-          agreeOnStrictPair (h_not_second voter h_second_voter) h_profile_reverse
+          agreeOnPair_of_strictlyPrefers (h_not_second voter h_second_voter) h_profile_reverse
         exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
     have h_social_agree :=
       h_iia otherProfile profile c b h_profiles_agree
@@ -605,7 +592,7 @@ strictly prefers `b` to `c`. By transitivity, society strictly prefers `a` to
 `c`. Finally, independence of irrelevant alternatives ensures that this social
 preference between `a` and `c` holds in the original profile as well.
 -/
-theorem decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
+lemma decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
@@ -746,27 +733,11 @@ theorem decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
       · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, adjustedProfile]
           using cAboveA_b_c
 
-  have agreeOnStrictPair
-      {P Q : Preference Alternative} {x y : Alternative}
-      (hP : P.StrictlyPrefers x y) (hQ : Q.StrictlyPrefers x y) :
-      AgreeOnPair P Q x y := by
-    constructor
-    · constructor
-      · intro _
-        exact hQ.1
-      · intro _
-        exact hP.1
-    · constructor
-      · intro h
-        exact False.elim (hP.2 h)
-      · intro h
-        exact False.elim (hQ.2 h)
-
   have h_profiles_agree : ∀ voter,
       AgreeOnPair (profile voter) (adjustedProfile voter) a c := by
     intro voter
     by_cases h_member : coalition voter
-    · exact agreeOnStrictPair (h_members voter h_member) (by
+    · exact agreeOnPair_of_strictlyPrefers (h_members voter h_member) (by
         simpa only [dite_eq_ite, h_member, ↓reduceIte, adjustedProfile] using member_a_c)
     · by_cases h_ac_profile : (profile voter).weaklyPrefers a c
       · by_cases h_ca_profile : (profile voter).weaklyPrefers c a
@@ -794,7 +765,7 @@ theorem decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
           have h_adjusted : (adjustedProfile voter).StrictlyPrefers a c := by
             simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
               adjustedProfile] using aAboveC_a_c
-          exact agreeOnStrictPair h_original h_adjusted
+          exact agreeOnPair_of_strictlyPrefers h_original h_adjusted
       · have h_ca_profile : (profile voter).weaklyPrefers c a := by
           rcases (profile voter).total a c with h_ac | h_ca
           · exact False.elim (h_ac_profile h_ac)
@@ -804,7 +775,7 @@ theorem decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
         have h_adjusted : (adjustedProfile voter).StrictlyPrefers c a := by
           simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, adjustedProfile]
             using cAboveA_c_a
-        have h_agree_reverse := agreeOnStrictPair h_original h_adjusted
+        have h_agree_reverse := agreeOnPair_of_strictlyPrefers h_original h_adjusted
         exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
 
   have h_social_ab : (socialWelfare adjustedProfile).StrictlyPrefers a b :=
@@ -830,7 +801,7 @@ Uses the helper lemma `decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia`
 to upgrade from weak to strong decisiveness over a pair involving a third
 alternative, then uses `fieldExpansion` to upgrade to full decisiveness.
 -/
-theorem fieldExpansion_of_weaklyDecisive
+lemma fieldExpansion_of_weaklyDecisive
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)

@@ -7,7 +7,7 @@ public section
 
 /-!
 The main theorem statement of Arrow's impossibility theorem, along with a
-helper lemma representing the positive form of the theorem.
+helper theorem representing the positive form of the main theorem.
 -/
 
 universe u v
@@ -20,8 +20,16 @@ variable {Voter : Type v} {Alternative : Type u}
 The positive form of Arrow's theorem: for a finite, nonempty electorate and
 at least three alternatives, unanimity and independence of irrelevant
 alternatives force a dictator.
+
+The proof uses the existence of a minimal decisive coalition, and then shows
+that this coalition must be a singleton, which is equivalent to dictatorship.
+
+Lemmas used:
+- `exists_minimalDecisiveCoalition`
+- `groupContraction`
+- `isDictator_iff_singletonCoalition_isDecisive`
 -/
-lemma dictatorship_under_unanimity_and_iia
+theorem dictatorship_under_unanimity_and_iia
     [Finite Voter] [Nonempty Voter]
     (socialWelfare : SocialWelfareFunction Voter Alternative)
     (h_alternatives : AtLeastThreeAlternatives Alternative)

@@ -1,6 +1,9 @@
 module
 
 public import ArrowsImpossibility.Basic
+public import Mathlib.Data.Finset.Max
+public import Mathlib.Data.Finset.Powerset
+public import Mathlib.Data.Fintype.EquivFin
 
 /-!
 Definitions for decisive coalitions, an object used in the finite-electorate
@@ -872,6 +875,59 @@ theorem groupContraction
     exact fieldExpansion_of_weaklyDecisive socialWelfare secondPart h_unanimity h_iia
       (a := c) (b := b) (c := a)
       h_bc.symm h_ac.symm h_ab.symm h_second
+
+/--
+There exists a coalition of voters that is decisive, and that any other
+decisive coalition has cardinality at least as large as this one.
+
+Unanimity guarantees that the full electorate is decisive. The proof makes
+use of `Finset` to represent coalitions, and the `Finset.exists_min_image`
+lemma to choose a coalition of minimum cardinality. This is necessary
+because the `Coalition` type is a function type, and therefore not finite even
+when the set of voters is finite, so some representation of coalitions as finite
+sets is needed to apply the finiteness argument. Since a finite
+electorate has only finitely many coalitions, one can therefore choose a
+decisive coalition of minimum cardinality.
+-/
+theorem exists_minimalDecisiveCoalition
+    [Finite Voter] (socialWelfare : SWFunction)
+    (h_unanimity : Unanimity socialWelfare) :
+    ∃ voters : Finset Voter,
+      IsDecisive socialWelfare (fun voter ↦ voter ∈ voters) ∧
+        ∀ other : Finset Voter,
+          IsDecisive socialWelfare (fun voter ↦ voter ∈ other) →
+            voters.card ≤ other.card := by
+  classical
+  let := Fintype.ofFinite Voter
+  let asCoalition : Finset Voter → Coalition Voter :=
+    fun voters voter ↦ voter ∈ voters
+  let candidates : Finset (Finset Voter) :=
+    Finset.univ.powerset.filter fun voters ↦
+      IsDecisive socialWelfare (asCoalition voters)
+
+  have h_full_decisive : IsDecisive socialWelfare (asCoalition Finset.univ) := by
+    intro a b _ profile h_members
+    apply h_unanimity profile a b
+    intro voter
+    exact h_members voter (Finset.mem_univ voter)
+  have h_candidates_nonempty : candidates.Nonempty := by
+    refine ⟨Finset.univ, Finset.mem_filter.mpr ⟨?_, h_full_decisive⟩⟩
+    exact Finset.mem_powerset.mpr (Finset.subset_univ Finset.univ)
+
+  obtain ⟨voters, h_voters_mem, h_minimal_card⟩ :=
+    Finset.exists_min_image candidates Finset.card h_candidates_nonempty
+  have h_voters_decisive :
+      IsDecisive socialWelfare (asCoalition voters) :=
+    (Finset.mem_filter.mp h_voters_mem).2
+  use voters
+  constructor
+  · exact h_voters_decisive
+  · intro other h_other_decisive
+    apply h_minimal_card other
+    apply Finset.mem_filter.mpr
+    constructor
+    · exact Finset.mem_powerset.mpr (Finset.subset_univ other)
+    · exact h_other_decisive
 
 /--
 A voter is a dictator exactly when their singleton coalition is decisive

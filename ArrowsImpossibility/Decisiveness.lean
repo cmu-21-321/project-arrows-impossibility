@@ -590,6 +590,18 @@ theorem groupContraction_weaklyDecisive
     · intro h_social_b_c
       exact h_social_c_b.2 (h_social_agree.2.mp h_social_b_c)
 
+/--
+Weak decisiveness over the ordered pair `(a, b)` implies strong decisiveness
+over the ordered pair `(a, c)`. The proof constructs a new profile in which
+all coalition members rank `a` above `b`, and all other voters rank `b` above
+`a`. The new profile is constructed in such a way that all coalition members
+rank `a` above `c`, and all other voters rank `c` above `a`.
+
+By weak decisiveness, society strictly prefers `a` to `b`. By unanimity, society
+strictly prefers `b` to `c`. By transitivity, society strictly prefers `a` to
+`c`. Finally, independence of irrelevant alternatives ensures that this social
+preference between `a` and `c` holds in the original profile as well.
+-/
 theorem decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)
@@ -747,8 +759,74 @@ theorem decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
       · intro h
         exact False.elim (hQ.2 h)
 
-  sorry
+  have h_profiles_agree : ∀ voter,
+      AgreeOnPair (profile voter) (adjustedProfile voter) a c := by
+    intro voter
+    by_cases h_member : coalition voter
+    · exact agreeOnStrictPair (h_members voter h_member) (by
+        simpa only [dite_eq_ite, h_member, ↓reduceIte, adjustedProfile] using member_a_c)
+    · by_cases h_ac_profile : (profile voter).weaklyPrefers a c
+      · by_cases h_ca_profile : (profile voter).weaklyPrefers c a
+        · have h_adjusted_ac :
+              (adjustedProfile voter).weaklyPrefers a c := by
+            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
+              adjustedProfile] using tied_a_c
+          have h_adjusted_ca :
+              (adjustedProfile voter).weaklyPrefers c a := by
+            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
+              adjustedProfile] using tied_c_a
+          constructor
+          · constructor
+            · intro _
+              exact h_adjusted_ac
+            · intro _
+              exact h_ac_profile
+          · constructor
+            · intro _
+              exact h_adjusted_ca
+            · intro _
+              exact h_ca_profile
+        · have h_original : (profile voter).StrictlyPrefers a c :=
+            ⟨h_ac_profile, h_ca_profile⟩
+          have h_adjusted : (adjustedProfile voter).StrictlyPrefers a c := by
+            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
+              adjustedProfile] using aAboveC_a_c
+          exact agreeOnStrictPair h_original h_adjusted
+      · have h_ca_profile : (profile voter).weaklyPrefers c a := by
+          rcases (profile voter).total a c with h_ac | h_ca
+          · exact False.elim (h_ac_profile h_ac)
+          · exact h_ca
+        have h_original : (profile voter).StrictlyPrefers c a :=
+          ⟨h_ca_profile, h_ac_profile⟩
+        have h_adjusted : (adjustedProfile voter).StrictlyPrefers c a := by
+          simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, adjustedProfile]
+            using cAboveA_c_a
+        have h_agree_reverse := agreeOnStrictPair h_original h_adjusted
+        exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
 
+  have h_social_ab : (socialWelfare adjustedProfile).StrictlyPrefers a b :=
+    h_weaklyDecisive adjustedProfile h_adjusted_members_ab h_adjusted_nonmembers_ba
+  have h_social_bc : (socialWelfare adjustedProfile).StrictlyPrefers b c :=
+    h_unanimity adjustedProfile b c h_adjusted_unanimous_bc
+  have h_social_ac : (socialWelfare adjustedProfile).StrictlyPrefers a c :=
+    Preference.strictlyPrefers_trans (socialWelfare adjustedProfile)
+      h_social_ab h_social_bc
+  have h_social_agree :=
+    h_iia profile adjustedProfile a c h_profiles_agree
+  constructor
+  · exact h_social_agree.1.mpr h_social_ac.1
+  · intro h_social_ca
+    exact h_social_ac.2 (h_social_agree.2.mp h_social_ca)
+
+/--
+Field Expansion (weakly decisive): if a coalition is weakly decisive over
+one ordered pair of distinct alternatives, then it is decisive over every
+ordered pair of distinct alternatives.
+
+Uses the helper lemma `decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia`
+to upgrade from weak to strong decisiveness over a pair involving a third
+alternative, then uses `fieldExpansion` to upgrade to full decisiveness.
+-/
 theorem fieldExpansion_of_weaklyDecisive
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)

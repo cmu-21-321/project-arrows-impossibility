@@ -842,6 +842,38 @@ theorem fieldExpansion_of_weaklyDecisive
     (a := a) (b := c) (c := b) h_ac h_ab h_bc.symm h_decisive_ac
 
 /--
+Group Contraction: if a coalition is decisive over an ordered pair of
+alternatives `(a, b)`, and the coalition is partitioned into two disjoint
+parts, then at least one of the two parts is decisive over one of the
+ordered pairs `(a, c)` or `(c, b)` for any third alternative `c`.
+
+Uses the helper lemma `groupContraction_weaklyDecisive` to produce a
+weakly decisive part, then uses `fieldExpansion_of_weaklyDecisive`
+to upgrade to full decisiveness.
+-/
+theorem groupContraction
+    (socialWelfare : SWFunction) (coalition firstPart secondPart : Coalition Voter)
+    (h_unanimity : Unanimity socialWelfare)
+    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
+    {a b c : Alternative}
+    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
+    (h_decisive : IsDecisiveOver socialWelfare coalition a b)
+    (h_partition : ∀ voter, coalition voter ↔ firstPart voter ∨ secondPart voter)
+    (h_disjoint : ∀ voter, ¬ (firstPart voter ∧ secondPart voter)) :
+    IsDecisive socialWelfare firstPart ∨ IsDecisive socialWelfare secondPart := by
+  rcases groupContraction_weaklyDecisive
+      socialWelfare coalition firstPart secondPart h_iia
+      h_ab h_ac h_bc h_decisive h_partition h_disjoint with h_first | h_second
+  · left
+    exact fieldExpansion_of_weaklyDecisive socialWelfare firstPart h_unanimity h_iia
+      (a := a) (b := c) (c := b)
+      h_ac h_ab h_bc.symm h_first
+  · right
+    exact fieldExpansion_of_weaklyDecisive socialWelfare secondPart h_unanimity h_iia
+      (a := c) (b := b) (c := a)
+      h_bc.symm h_ac.symm h_ab.symm h_second
+
+/--
 A voter is a dictator exactly when their singleton coalition is decisive
 for every ordered pair.
 -/

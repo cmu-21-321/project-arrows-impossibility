@@ -5,9 +5,8 @@ Core definitions for Arrow's impossibility theorem.
 
 Used to prove the finite-electorate version of Arrow's theorem using weak preference orderings.
 
-The model is deliberately ordinal: a preference records only comparisons, not
-utilities or the strength of preferences. The types `Voter` and `Alternative` are left abstract,
-so that the theorem can be applied to any chosen definitions of voters and alternatives.
+The model is ordinal. A preference records how alternatives compare, and the
+types of voters and alternatives are abstract.
 -/
 
 @[expose] public section
@@ -17,8 +16,8 @@ universe u v
 /--
 A weak preference relation on alternatives.
 
-Completeness (total) also permits indifference: for two alternatives, both directions
-may hold at once. The three fields are the defining laws of a complete preorder.
+The relation is reflexive, transitive, and total. Two alternatives are tied
+when the relation holds in both directions.
 -/
 structure Preference (Alternative : Type u) where
   weaklyPrefers : Alternative → Alternative → Prop
@@ -34,14 +33,11 @@ completes the extensionality argument.
 @[ext]
 theorem Preference.ext {Alternative : Type u} {P Q : Preference Alternative}
     (h : ∀ a b, P.weaklyPrefers a b ↔ Q.weaklyPrefers a b) : P = Q := by
-  cases P with
-  | mk h_weakP _ _ _ =>
-    cases Q with
-    | mk h_weakQ _ _ _ =>
-      have hPQ : h_weakP = h_weakQ :=
-        funext fun a ↦ funext fun b ↦ propext (h a b)
-      subst h_weakQ
-      rfl
+  obtain ⟨weakP, _, _, _⟩ := P
+  obtain ⟨weakQ, _, _, _⟩ := Q
+  have hPQ : weakP = weakQ := funext fun a ↦ funext fun b ↦ propext (h a b)
+  cases hPQ
+  rfl
 
 namespace Preference
 
@@ -64,9 +60,7 @@ The reverse of a preference relation swaps the direction of weak preference.
 def reverse (pref : Pref) : Pref where
   weaklyPrefers a b := pref.weaklyPrefers b a
   refl a := pref.refl a
-  trans := by
-    intro a b c hab hbc
-    exact pref.trans hbc hab
+  trans hab hbc := pref.trans hbc hab
   total a b := pref.total b a
 
 /--
@@ -87,9 +81,7 @@ alternatives, for use in proofs and examples.
 def ofRank (rank : Alternative → Nat) : Pref where
   weaklyPrefers a b := rank b ≤ rank a
   refl _ := Nat.le_refl _
-  trans := by
-    intro a b c hab hbc
-    exact Nat.le_trans hbc hab
+  trans hab hbc := Nat.le_trans hbc hab
   total a b := Nat.le_total (rank b) (rank a)
 
 /--
@@ -108,11 +100,7 @@ This is a helper theorem for `ofRank` which relates strict preference under
 @[simp]
 theorem ofRank_strictlyPrefers_iff (rank : Alternative → Nat) (a b : Alternative) :
     (ofRank rank).StrictlyPrefers a b ↔ rank b < rank a := by
-  constructor
-  · intro h
-    exact Nat.gt_of_not_le h.2
-  · intro h
-    exact ⟨Nat.le_of_lt h, Nat.not_le_of_lt h⟩
+  exact ⟨fun h ↦ Nat.lt_of_not_ge h.2, fun h ↦ ⟨Nat.le_of_lt h, Nat.not_le_of_lt h⟩⟩
 
 /--
 Strict preference is irreflexive: no alternative can be strictly preferred to itself.
@@ -140,11 +128,7 @@ theorem strictlyPrefers_trans (pref : Pref) {a b c : Alternative}
     (hab : pref.StrictlyPrefers a b)
     (hbc : pref.StrictlyPrefers b c) :
     pref.StrictlyPrefers a c := by
-  constructor
-  · exact pref.trans hab.1 hbc.1
-  · intro hca
-    apply hab.2
-    exact pref.trans hbc.1 hca
+  exact ⟨pref.trans hab.1 hbc.1, fun hca ↦ hab.2 (pref.trans hbc.1 hca)⟩
 
 /--
 Composing weak preference on the first pair with strict preference on the
@@ -154,11 +138,7 @@ theorem strictlyPrefers_trans_weak_left (pref : Pref) {a b c : Alternative}
     (hab : pref.weaklyPrefers a b)
     (hbc : pref.StrictlyPrefers b c) :
     pref.StrictlyPrefers a c := by
-  constructor
-  · exact pref.trans hab hbc.1
-  · intro hca
-    apply hbc.2
-    exact pref.trans hca hab
+  exact ⟨pref.trans hab hbc.1, fun hca ↦ hbc.2 (pref.trans hca hab)⟩
 
 /--
 Composing strict preference on the first pair with weak preference on the
@@ -168,11 +148,7 @@ theorem strictlyPrefers_trans_weak_right (pref : Pref) {a b c : Alternative}
     (hab : pref.StrictlyPrefers a b)
     (hbc : pref.weaklyPrefers b c) :
     pref.StrictlyPrefers a c := by
-  constructor
-  · exact pref.trans hab.1 hbc
-  · intro hca
-    apply hab.2
-    exact pref.trans hbc hca
+  exact ⟨pref.trans hab.1 hbc, fun hca ↦ hab.2 (pref.trans hbc hca)⟩
 
 end
 
@@ -185,9 +161,8 @@ variable {Voter : Type v} {Alternative : Type u}
 /--
 A preference profile is a mapping from voters to their individual preferences over alternatives.
 
-By default, this is a total function, so every voter must have a preference. This represents
-the assumption that every voter has a complete preference ordering over the alternatives,
-or unrestricted domain, which is stated as an assumption in the theorem statement.
+Each voter has a complete preference ordering. A social welfare function on
+this type accepts every such assignment, expressing unrestricted domain.
 -/
 abbrev PreferenceProfile (Voter : Type v) (Alternative : Type u) :=
   Voter → Preference Alternative
@@ -210,20 +185,7 @@ Non-degeneracy assumption for Arrow's theorem: there are at least three distinct
 def AtLeastThreeAlternatives (Alternative : Type u) : Prop :=
   ∃ a b c : Alternative, a ≠ b ∧ a ≠ c ∧ b ≠ c
 
-
-/-! ### Axioms for Social Welfare Functions -/
-
-/-
-  These are assumptions about the properties of any desirable collective decision-making process.
-
-  The goal of Arrow's theorem is to show that no possible social welfare function exists
-  which can satisfy all of these axioms simultaneously.
-
-  The axioms stated here are:
-  - Unanimity (the strict Pareto condition)
-  - Independence of Irrelevant Alternatives (IIA)
-  - Non-dictatorship
--/
+/-! ### Axioms for social welfare functions -/
 
 /--
 Unanimity (the strict Pareto condition) Axiom: for any profile, if every voter strictly

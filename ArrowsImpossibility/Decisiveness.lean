@@ -84,16 +84,12 @@ private lemma agreeOnPair_of_strictlyPrefers
     AgreeOnPair P Q a b := by
   exact ⟨⟨fun _ ↦ hQ.1, fun _ ↦ hP.1⟩, ⟨fun h ↦ (hP.2 h).elim, fun h ↦ (hQ.2 h).elim⟩⟩
 
-
 private def reverseProfile (profile : Profile) : Profile :=
   fun voter ↦ (profile voter).reverse
 
 private lemma reverseProfile_reverse (profile : Profile) :
     reverseProfile (reverseProfile profile) = profile := by
-  funext voter
-  apply Preference.ext
-  intro a b
-  rfl
+  exact funext fun _ ↦ Preference.ext fun _ _ ↦ Iff.rfl
 
 private def reverseSocialWelfare (socialWelfare : SWFunction) : SWFunction :=
   fun profile ↦ (socialWelfare (reverseProfile profile)).reverse
@@ -103,31 +99,14 @@ private lemma reverseSocialWelfare_unanimity
     (h_unanimity : Unanimity socialWelfare) :
     Unanimity (reverseSocialWelfare socialWelfare) := by
   intro profile a b h_profile
-  change ((socialWelfare (reverseProfile profile)).reverse).StrictlyPrefers a b
-  simp only [Preference.reverse_strictlyPrefers_iff]
-  apply h_unanimity (reverseProfile profile) b a
-  intro voter
-  exact (Preference.reverse_strictlyPrefers_iff (profile voter) b a).2
-    (h_profile voter)
+  exact h_unanimity (reverseProfile profile) b a h_profile
 
 private lemma reverseSocialWelfare_iia
     (socialWelfare : SWFunction)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare) :
     IndependenceOfIrrelevantAlternatives (reverseSocialWelfare socialWelfare) := by
   intro profile₁ profile₂ a b h_profiles_agree
-  have h_reversed_profiles_agree :
-      ∀ voter, AgreeOnPair (reverseProfile profile₁ voter)
-        (reverseProfile profile₂ voter) a b := by
-    intro voter
-    rcases h_profiles_agree voter with ⟨h_ab, h_ba⟩
-    exact ⟨h_ba, h_ab⟩
-  have h_social_agree :=
-    h_iia (reverseProfile profile₁) (reverseProfile profile₂) a b
-      h_reversed_profiles_agree
-  change AgreeOnPair
-    ((socialWelfare (reverseProfile profile₁)).reverse)
-    ((socialWelfare (reverseProfile profile₂)).reverse) a b
-  exact ⟨h_social_agree.2, h_social_agree.1⟩
+  exact h_iia (reverseProfile profile₁) (reverseProfile profile₂) b a h_profiles_agree
 
 private lemma reverseSocialWelfare_decisiveOver
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
@@ -135,163 +114,67 @@ private lemma reverseSocialWelfare_decisiveOver
     (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
     IsDecisiveOver (reverseSocialWelfare socialWelfare) coalition b a := by
   intro profile h_members
-  have h_reversed_members : ∀ voter, coalition voter →
-      (reverseProfile profile voter).StrictlyPrefers a b := by
-    intro voter h_member
-    exact (Preference.reverse_strictlyPrefers_iff (profile voter) a b).2
-      (h_members voter h_member)
-  have h_social_prefers_a_b :=
-    h_decisive (reverseProfile profile) h_reversed_members
-  change ((socialWelfare (reverseProfile profile)).reverse).StrictlyPrefers b a
-  exact (Preference.reverse_strictlyPrefers_iff
-    (socialWelfare (reverseProfile profile)) b a).2 h_social_prefers_a_b
+  exact h_decisive (reverseProfile profile) h_members
+
+/-! ### Field expansion -/
+
+private theorem AgreeOnPair.strictlyPrefers_of_right
+    {P Q : Preference Alternative} {a b : Alternative}
+    (h : AgreeOnPair P Q a b) (hQ : Q.StrictlyPrefers a b) :
+    P.StrictlyPrefers a b :=
+  ⟨h.1.mpr hQ.1, fun hba ↦ hQ.2 (h.2.mp hba)⟩
 
 /--
-Decisiveness transfers to a third alternative in the first position. If a coalition
-is decisive over the ordered pair `(a, b)`, then it is also decisive over the
-ordered pair `(c, b)` for any third alternative `c`.
-
-The proof constructs a profile in which coalition members rank `c` above `a`
-above `b`. Every other voter ranks `c` above `a` while preserving their
-original comparison of `c` and `b`, including ties.
-
-By unanimity, society must strictly prefer `c` to `a`, and by the decisiveness of the
-coalition over `(a, b)`, society must strictly prefer `a` to `b`. By transitivity,
-society must strictly prefer `c` to `b`. Finally, independence of irrelevant
-alternatives ensures that this social preference between `c` and `b` holds in
-the original profile as well.
+Upgrade weak decisiveness over `(a, b)` to decisiveness over `(a, c)`.
+In the witness profile, coalition members rank `a > b > c` and everyone else
+puts `b` above both `a` and `c`. Every voter retains their comparison of
+`a` and `c`, including ties.
 -/
-lemma decisiveOver_thirdAlternative_of_unanimity_iia
+lemma decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)
     (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
     {a b c : Alternative}
     (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
-    (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
-    IsDecisiveOver socialWelfare coalition c b := by
+    (h_weaklyDecisive : IsWeaklyDecisiveOver socialWelfare coalition a b) :
+    IsDecisiveOver socialWelfare coalition a c := by
   classical
   intro profile h_members
-  let memberRank : Alternative → Nat :=
-    fun x ↦ if x = c then 2 else if x = a then 1 else 0
-  let cAboveBRank : Alternative → Nat :=
-    fun x ↦ if x = c then 2 else if x = b then 1 else 0
-  let bAboveCRank : Alternative → Nat :=
-    fun x ↦ if x = b then 2 else if x = c then 1 else 0
-  let tiedBCRank : Alternative → Nat :=
-    fun x ↦ if x = b ∨ x = c then 1 else 0
-  have member_a_b : (Preference.ofRank memberRank).StrictlyPrefers a b := by
-    simp [memberRank, h_ac, h_bc, h_ab.symm]
-  have member_c_a : (Preference.ofRank memberRank).StrictlyPrefers c a := by
-    simp [memberRank, h_ac]
-  have member_c_b : (Preference.ofRank memberRank).StrictlyPrefers c b := by
-    simp [memberRank, h_bc, h_ab.symm]
-  have cAboveB_c_a : (Preference.ofRank cAboveBRank).StrictlyPrefers c a := by
-    simp [cAboveBRank, h_ac, h_ab]
-  have cAboveB_c_b : (Preference.ofRank cAboveBRank).StrictlyPrefers c b := by
-    simp [cAboveBRank, h_bc]
-  have bAboveC_c_a : (Preference.ofRank bAboveCRank).StrictlyPrefers c a := by
-    simp [bAboveCRank, h_bc.symm, h_ab, h_ac]
-  have bAboveC_b_c : (Preference.ofRank bAboveCRank).StrictlyPrefers b c := by
-    simp [bAboveCRank, h_bc.symm]
-  have tiedBC_c_a : (Preference.ofRank tiedBCRank).StrictlyPrefers c a := by
-    simp [tiedBCRank, h_ab, h_ac]
-  have tiedBC_c_b : (Preference.ofRank tiedBCRank).weaklyPrefers c b := by
-    simp [tiedBCRank]
-  have tiedBC_b_c : (Preference.ofRank tiedBCRank).weaklyPrefers b c := by
-    simp [tiedBCRank]
-  -- Keep the original comparison of `c` and `b` while placing `c` above `a`.
-  let changedProfile : Profile :=
-    fun voter ↦
-      if h_member : coalition voter then
-        Preference.ofRank memberRank
-      else if h_cb : (profile voter).weaklyPrefers c b then
-        if h_bc : (profile voter).weaklyPrefers b c then
-          Preference.ofRank tiedBCRank
-        else
-          Preference.ofRank cAboveBRank
-      else
-        Preference.ofRank bAboveCRank
-  have h_changed_members : ∀ voter, coalition voter →
-      (changedProfile voter).StrictlyPrefers a b := by
-    intro voter h_member
-    simpa only [dite_eq_ite, h_member, ↓reduceIte, changedProfile] using member_a_b
-  have h_changed_unanimous : ∀ voter,
-      (changedProfile voter).StrictlyPrefers c a := by
+  let memberRank (x : Alternative) : Nat := if x = a then 2 else if x = b then 1 else 0
+  let outsiderRank (voter : Voter) (x : Alternative) : Nat :=
+    if x = b then 2
+    else if (x = a ∧ (profile voter).weaklyPrefers a c) ∨
+        (x = c ∧ (profile voter).weaklyPrefers c a) then 1
+    else 0
+  let adjusted (voter : Voter) : Preference Alternative :=
+    if coalition voter then Preference.ofRank memberRank
+    else Preference.ofRank (outsiderRank voter)
+  have h_agree (voter : Voter) : AgreeOnPair (profile voter) (adjusted voter) a c := by
+    by_cases hm : coalition voter
+    · exact agreeOnPair_of_strictlyPrefers (h_members voter hm) (by
+        simp [adjusted, hm, memberRank, h_ac.symm, h_bc.symm])
+    · have ht := (profile voter).total a c
+      by_cases hac : (profile voter).weaklyPrefers a c <;>
+        by_cases hca : (profile voter).weaklyPrefers c a <;>
+        simp_all [AgreeOnPair, adjusted, outsiderRank, h_ac.symm, h_bc.symm]
+  have h_ab' : (socialWelfare adjusted).StrictlyPrefers a b := by
+    apply h_weaklyDecisive
+    · intro voter hm
+      simp [adjusted, hm, memberRank, h_ab.symm]
+    · intro voter hm
+      by_cases hac : (profile voter).weaklyPrefers a c <;>
+        simp [adjusted, hm, outsiderRank, h_ab, h_ac, hac]
+  have h_bc' : (socialWelfare adjusted).StrictlyPrefers b c := by
+    apply h_unanimity
     intro voter
-    by_cases h_member : coalition voter
-    · simpa only [dite_eq_ite, h_member, ↓reduceIte, changedProfile] using member_c_a
-    · by_cases h_cb_profile : (profile voter).weaklyPrefers c b
-      · by_cases h_bc_profile : (profile voter).weaklyPrefers b c
-        · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
-            changedProfile] using tiedBC_c_a
-        · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
-            changedProfile] using cAboveB_c_a
-      · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, changedProfile]
-          using bAboveC_c_a
-  have h_profiles_agree : ∀ voter,
-      AgreeOnPair (profile voter) (changedProfile voter) c b := by
-    intro voter
-    by_cases h_member : coalition voter
-    · have h_original : (profile voter).StrictlyPrefers c b :=
-        h_members voter h_member
-      have h_changed : (changedProfile voter).StrictlyPrefers c b := by
-        simpa only [dite_eq_ite, h_member, ↓reduceIte, changedProfile] using member_c_b
-      exact agreeOnPair_of_strictlyPrefers h_original h_changed
-    · by_cases h_cb_profile : (profile voter).weaklyPrefers c b
-      · by_cases h_bc_profile : (profile voter).weaklyPrefers b c
-        · have h_changed_cb : (changedProfile voter).weaklyPrefers c b := by
-            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
-              changedProfile] using tiedBC_c_b
-          have h_changed_bc : (changedProfile voter).weaklyPrefers b c := by
-            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
-              changedProfile] using tiedBC_b_c
-          exact ⟨⟨fun _ ↦ h_changed_cb, fun _ ↦ h_cb_profile⟩,
-            ⟨fun _ ↦ h_changed_bc, fun _ ↦ h_bc_profile⟩⟩
-        · have h_original : (profile voter).StrictlyPrefers c b :=
-            ⟨h_cb_profile, h_bc_profile⟩
-          have h_changed : (changedProfile voter).StrictlyPrefers c b := by
-            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, h_bc_profile,
-              changedProfile] using cAboveB_c_b
-          exact agreeOnPair_of_strictlyPrefers h_original h_changed
-      · have h_bc_profile : (profile voter).weaklyPrefers b c := by
-          rcases (profile voter).total c b with h_weak_cb | h_weak_bc
-          · exact False.elim (h_cb_profile h_weak_cb)
-          · exact h_weak_bc
-        have h_original : (profile voter).StrictlyPrefers b c :=
-          ⟨h_bc_profile, h_cb_profile⟩
-        have h_changed : (changedProfile voter).StrictlyPrefers b c := by
-          simpa only [dite_eq_ite, h_member, ↓reduceIte, h_cb_profile, changedProfile]
-            using bAboveC_b_c
-        have h_agree_reverse := agreeOnPair_of_strictlyPrefers h_original h_changed
-        exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
-  have h_social_a_b :
-      (socialWelfare changedProfile).StrictlyPrefers a b :=
-    h_decisive changedProfile h_changed_members
-  have h_social_c_a :
-      (socialWelfare changedProfile).StrictlyPrefers c a :=
-    h_unanimity changedProfile c a h_changed_unanimous
-  have h_social_c_b :
-      (socialWelfare changedProfile).StrictlyPrefers c b :=
-    Preference.strictlyPrefers_trans (socialWelfare changedProfile)
-      h_social_c_a h_social_a_b
-  have h_social_agree :=
-    h_iia profile changedProfile c b h_profiles_agree
-  constructor
-  · exact h_social_agree.1.mpr h_social_c_b.1
-  · intro h_social_b_c
-    exact h_social_c_b.2 (h_social_agree.2.mp h_social_b_c)
+    by_cases hm : coalition voter
+    · simp [adjusted, hm, memberRank, h_ab.symm, h_ac.symm, h_bc.symm]
+    · by_cases hca : (profile voter).weaklyPrefers c a <;>
+        simp [adjusted, hm, outsiderRank, h_ac.symm, h_bc.symm, hca]
+  exact (h_iia profile adjusted a c h_agree).strictlyPrefers_of_right
+    ((socialWelfare adjusted).strictlyPrefers_trans h_ab' h_bc')
 
-/--
-Decisiveness also transfers to a third alternative in the second position.
-If a coalition is decisive over the ordered pair `(a, b)`, then it is also
-decisive over the ordered pair `(a, c)` for any third alternative `c`.
-
-The proof uses a similar construction to the lemma
-`decisiveOver_thirdAlternative_of_unanimity_iia`, but applies it to the
-reversed social welfare function, which flips the order of alternatives
-in the social preference. This allows the transfer of decisiveness
-to the second position instead of the first.
--/
+/-- Decisiveness transfers from `(a, b)` to `(a, c)` for a third alternative `c`. -/
 lemma decisiveOver_secondAlternative_of_unanimity_iia
     (socialWelfare : SWFunction) (coalition : Coalition Voter)
     (h_unanimity : Unanimity socialWelfare)
@@ -300,31 +183,28 @@ lemma decisiveOver_secondAlternative_of_unanimity_iia
     (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
     (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
     IsDecisiveOver socialWelfare coalition a c := by
-  have h_reversed_unanimity :=
-    reverseSocialWelfare_unanimity socialWelfare h_unanimity
-  have h_reversed_iia := reverseSocialWelfare_iia socialWelfare h_iia
-  have h_reversed_decisive :=
-    reverseSocialWelfare_decisiveOver socialWelfare coalition h_decisive
-  have h_reversed_transfer :=
-    decisiveOver_thirdAlternative_of_unanimity_iia
-      (reverseSocialWelfare socialWelfare) coalition
-      h_reversed_unanimity h_reversed_iia
-      (a := b) (b := a) (c := c)
-      h_ab.symm h_bc h_ac h_reversed_decisive
+  exact decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
+    socialWelfare coalition h_unanimity h_iia h_ab h_ac h_bc
+    (fun profile h_members _ ↦ h_decisive profile h_members)
+
+/-- Reverse preferences to transfer decisiveness from `(a, b)` to `(c, b)`. -/
+lemma decisiveOver_thirdAlternative_of_unanimity_iia
+    (socialWelfare : SWFunction) (coalition : Coalition Voter)
+    (h_unanimity : Unanimity socialWelfare)
+    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
+    {a b c : Alternative}
+    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
+    (h_decisive : IsDecisiveOver socialWelfare coalition a b) :
+    IsDecisiveOver socialWelfare coalition c b := by
+  have h_reversed := decisiveOver_secondAlternative_of_unanimity_iia
+    (reverseSocialWelfare socialWelfare) coalition
+    (reverseSocialWelfare_unanimity socialWelfare h_unanimity)
+    (reverseSocialWelfare_iia socialWelfare h_iia)
+    h_ab.symm h_bc h_ac (reverseSocialWelfare_decisiveOver socialWelfare coalition h_decisive)
+  have h_transferred := reverseSocialWelfare_decisiveOver
+    (reverseSocialWelfare socialWelfare) coalition h_reversed
   intro profile h_members
-  have h_reversed_members : ∀ voter, coalition voter →
-      (reverseProfile profile voter).StrictlyPrefers c a := by
-    intro voter h_member
-    exact (Preference.reverse_strictlyPrefers_iff (profile voter) c a).2
-      (h_members voter h_member)
-  have h_reversed_social_prefers_c_a :=
-    h_reversed_transfer (reverseProfile profile) h_reversed_members
-  have h_social_prefers_a_c :=
-    (Preference.reverse_strictlyPrefers_iff
-      (socialWelfare (reverseProfile (reverseProfile profile))) c a).1
-      h_reversed_social_prefers_c_a
-  rw [reverseProfile_reverse] at h_social_prefers_a_c
-  exact h_social_prefers_a_c
+  simpa [reverseSocialWelfare, reverseProfile_reverse] using h_transferred profile h_members
 
 /--
 Field Expansion: if a coalition is decisive over one ordered pair of distinct
@@ -349,38 +229,68 @@ theorem fieldExpansion
       IsDecisiveOver socialWelfare coalition z y :=
     decisiveOver_thirdAlternative_of_unanimity_iia
       socialWelfare coalition h_unanimity h_iia h_xy h_xz h_yz h_pair
-  have secondTransfer
-      {x y z : Alternative}
-      (h_xy : x ≠ y) (h_xz : x ≠ z) (h_yz : y ≠ z)
+  have secondTransfer {x y z : Alternative} (h_xy : x ≠ y) (h_xz : x ≠ z)
       (h_pair : IsDecisiveOver socialWelfare coalition x y) :
-      IsDecisiveOver socialWelfare coalition x z :=
-    decisiveOver_secondAlternative_of_unanimity_iia
-      socialWelfare coalition h_unanimity h_iia h_xy h_xz h_yz h_pair
-  have h_c_b :=
-    firstTransfer h_ab h_ac h_bc h_decisive
-  have h_c_a :=
-    secondTransfer h_bc.symm h_ac.symm h_ab.symm h_c_b
-  have h_b_a :=
-    firstTransfer h_ac.symm h_bc.symm h_ab h_c_a
+      IsDecisiveOver socialWelfare coalition x z := by
+    by_cases h_yz : y = z
+    · subst z
+      exact h_pair
+    · exact decisiveOver_secondAlternative_of_unanimity_iia
+        socialWelfare coalition h_unanimity h_iia h_xy h_xz h_yz h_pair
   intro x y h_xy
-  by_cases h_xa : x = a
+  by_cases h_xb : x = b
   · subst x
-    by_cases h_yb : y = b
-    · subst y
-      exact h_decisive
-    · exact secondTransfer h_ab h_xy (Ne.symm h_yb) h_decisive
-  · by_cases h_xb : x = b
+    -- Use the third alternative to obtain decisiveness over the reversed pair.
+    have h_cb := firstTransfer h_ab h_ac h_bc h_decisive
+    have h_ca := secondTransfer h_bc.symm h_ac.symm h_cb
+    exact secondTransfer h_ab.symm h_xy (firstTransfer h_ac.symm h_bc.symm h_ab h_ca)
+  · by_cases h_xa : x = a
     · subst x
-      by_cases h_ya : y = a
-      · subst y
-        exact h_b_a
-      · exact secondTransfer h_ab.symm h_xy (Ne.symm h_ya) h_b_a
-    · have h_x_b :=
-        firstTransfer h_ab (Ne.symm h_xa) (Ne.symm h_xb) h_decisive
-      by_cases h_yb : y = b
-      · subst y
-        exact h_x_b
-      · exact secondTransfer h_xb h_xy (Ne.symm h_yb) h_x_b
+      exact secondTransfer h_ab h_xy h_decisive
+    · exact secondTransfer h_xb h_xy
+        (firstTransfer h_ab (Ne.symm h_xa) (Ne.symm h_xb) h_decisive)
+
+/--
+Field Expansion (weakly decisive): if a coalition is weakly decisive over
+one ordered pair of distinct alternatives, then it is decisive over every
+ordered pair of distinct alternatives.
+
+Uses the helper lemma `decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia`
+to upgrade from weak to strong decisiveness over a pair involving a third
+alternative, then uses `fieldExpansion` to upgrade to full decisiveness.
+-/
+lemma fieldExpansion_of_weaklyDecisive
+    (socialWelfare : SWFunction) (coalition : Coalition Voter)
+    (h_unanimity : Unanimity socialWelfare)
+    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
+    {a b c : Alternative}
+    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
+    (h_weaklyDecisive : IsWeaklyDecisiveOver socialWelfare coalition a b) :
+    IsDecisive socialWelfare coalition := by
+  have h_decisive_ac :=
+    decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
+      socialWelfare coalition h_unanimity h_iia h_ab h_ac h_bc h_weaklyDecisive
+  exact fieldExpansion socialWelfare coalition h_unanimity h_iia
+    (a := a) (b := c) (c := b) h_ac h_ab h_bc.symm h_decisive_ac
+
+/-! ### Group contraction -/
+
+-- Transfer the social ranking of a polarized profile to every profile with that split.
+private theorem weaklyDecisiveOver_of_polarizedProfile
+    {socialWelfare : SWFunction} (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
+    {coalition : Coalition Voter} {profile : Profile} {a b : Alternative}
+    (h_for : ∀ voter, coalition voter → (profile voter).StrictlyPrefers a b)
+    (h_against : ∀ voter, ¬ coalition voter → (profile voter).StrictlyPrefers b a)
+    (h_social : (socialWelfare profile).StrictlyPrefers a b) :
+    IsWeaklyDecisiveOver socialWelfare coalition a b := by
+  classical
+  intro other h_members h_nonmembers
+  apply (h_iia other profile a b ?_).strictlyPrefers_of_right h_social
+  intro voter
+  by_cases hm : coalition voter
+  · exact agreeOnPair_of_strictlyPrefers (h_members voter hm) (h_for voter hm)
+  · have h := agreeOnPair_of_strictlyPrefers (h_nonmembers voter hm) (h_against voter hm)
+    exact ⟨h.2, h.1⟩
 
 /--
 Group Contraction (weakly decisive): if a coalition is decisive over an ordered
@@ -409,272 +319,42 @@ lemma groupContraction_weaklyDecisive
     IsWeaklyDecisiveOver socialWelfare firstPart a c ∨
       IsWeaklyDecisiveOver socialWelfare secondPart c b := by
   classical
-  let firstRank : Alternative → Nat :=
-    fun x ↦ if x = a then 2 else if x = b then 1 else 0
-  let secondRank : Alternative → Nat :=
-    fun x ↦ if x = c then 2 else if x = a then 1 else 0
-  let outsideRank : Alternative → Nat :=
-    fun x ↦ if x = b then 2 else if x = c then 1 else 0
-  have first_a_b : (Preference.ofRank firstRank).StrictlyPrefers a b := by
-    simp [firstRank, h_ab.symm]
-  have first_a_c : (Preference.ofRank firstRank).StrictlyPrefers a c := by
-    simp [firstRank, h_ac.symm, h_bc.symm]
-  have first_b_c : (Preference.ofRank firstRank).StrictlyPrefers b c := by
-    simp [firstRank, h_ab.symm, h_ac.symm, h_bc.symm]
-  have second_a_b : (Preference.ofRank secondRank).StrictlyPrefers a b := by
-    simp [secondRank, h_ac, h_bc, h_ab.symm]
-  have second_c_a : (Preference.ofRank secondRank).StrictlyPrefers c a := by
-    simp [secondRank, h_ac]
-  have second_c_b : (Preference.ofRank secondRank).StrictlyPrefers c b := by
-    simp [secondRank, h_bc, h_ab.symm]
-  have outside_c_a : (Preference.ofRank outsideRank).StrictlyPrefers c a := by
-    simp [outsideRank, h_bc.symm, h_ab, h_ac]
-  have outside_b_c : (Preference.ofRank outsideRank).StrictlyPrefers b c := by
-    simp [outsideRank, h_bc.symm]
-  let profile : Profile :=
-    fun voter ↦
-      if firstPart voter then Preference.ofRank firstRank
-      else if secondPart voter then Preference.ofRank secondRank
-      else Preference.ofRank outsideRank
-  have h_members : ∀ voter, coalition voter →
-      (profile voter).StrictlyPrefers a b := by
-    intro voter h_member
-    rcases (h_partition voter).mp h_member with h_first | h_second
-    · simpa only [h_first, ↓reduceIte, profile] using first_a_b
-    · have h_not_first : ¬ firstPart voter := by
-        intro h_first
-        exact h_disjoint voter ⟨h_first, h_second⟩
-      simpa only [h_not_first, ↓reduceIte, h_second, profile, gt_iff_lt]
-        using second_a_b
-  have h_social_a_b : (socialWelfare profile).StrictlyPrefers a b :=
-    h_decisive profile h_members
-  by_cases h_social_a_c : (socialWelfare profile).StrictlyPrefers a c
-  · left
-    intro otherProfile h_first h_not_first
-    have h_profiles_agree : ∀ voter,
-        AgreeOnPair (otherProfile voter) (profile voter) a c := by
-      intro voter
-      by_cases h_first_voter : firstPart voter
-      · exact agreeOnPair_of_strictlyPrefers (h_first voter h_first_voter) (by
-          simpa only [h_first_voter, ↓reduceIte, profile] using first_a_c)
-      · have h_profile_reverse : (profile voter).StrictlyPrefers c a := by
-          by_cases h_second_voter : secondPart voter
-          · simpa only [h_first_voter, ↓reduceIte, h_second_voter, profile]
-              using second_c_a
-          · simpa only [h_first_voter, ↓reduceIte, h_second_voter, profile]
-              using outside_c_a
-        have h_agree_reverse :=
-          agreeOnPair_of_strictlyPrefers (h_not_first voter h_first_voter) h_profile_reverse
-        exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
-    have h_social_agree :=
-      h_iia otherProfile profile a c h_profiles_agree
-    constructor
-    · exact h_social_agree.1.mpr h_social_a_c.1
-    · intro h_social_c_a
-      exact h_social_a_c.2 (h_social_agree.2.mp h_social_c_a)
-  · right
-    have h_social_c_a : (socialWelfare profile).weaklyPrefers c a := by
-      rcases (socialWelfare profile).total a c with h_a_c | h_c_a
-      · by_cases h_c_a : (socialWelfare profile).weaklyPrefers c a
-        · exact h_c_a
-        · exact False.elim (h_social_a_c ⟨h_a_c, h_c_a⟩)
-      · exact h_c_a
-    have h_social_c_b : (socialWelfare profile).StrictlyPrefers c b :=
-      Preference.strictlyPrefers_trans_weak_left
-        (socialWelfare profile) h_social_c_a h_social_a_b
-    intro otherProfile h_second h_not_second
-    have h_profiles_agree : ∀ voter,
-        AgreeOnPair (otherProfile voter) (profile voter) c b := by
-      intro voter
-      by_cases h_second_voter : secondPart voter
-      · have h_profile_forward : (profile voter).StrictlyPrefers c b := by
-          have h_not_first : ¬ firstPart voter := by
-            intro h_first
-            exact h_disjoint voter ⟨h_first, h_second_voter⟩
-          simpa only [h_not_first, ↓reduceIte, h_second_voter,
-            profile, gt_iff_lt] using second_c_b
-        exact agreeOnPair_of_strictlyPrefers (h_second voter h_second_voter) h_profile_forward
-      · have h_profile_reverse : (profile voter).StrictlyPrefers b c := by
-          by_cases h_first_voter : firstPart voter
-          · simpa only [h_first_voter, ↓reduceIte, profile] using first_b_c
-          · simpa only [h_first_voter, ↓reduceIte, h_second_voter, profile]
-              using outside_b_c
-        have h_agree_reverse :=
-          agreeOnPair_of_strictlyPrefers (h_not_second voter h_second_voter) h_profile_reverse
-        exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
-    have h_social_agree :=
-      h_iia otherProfile profile c b h_profiles_agree
-    constructor
-    · exact h_social_agree.1.mpr h_social_c_b.1
-    · intro h_social_b_c
-      exact h_social_c_b.2 (h_social_agree.2.mp h_social_b_c)
-
-/--
-Weak decisiveness over the ordered pair `(a, b)` implies strong decisiveness
-over the ordered pair `(a, c)`. The proof constructs a new profile in which
-all coalition members rank `a` above `b`, and all other voters rank `b` above
-`a`. Every voter ranks `b` above `c`, and the new profile preserves every
-voter's original comparison of `a` and `c`, including ties.
-
-By weak decisiveness, society strictly prefers `a` to `b`. By unanimity, society
-strictly prefers `b` to `c`. By transitivity, society strictly prefers `a` to
-`c`. Finally, independence of irrelevant alternatives ensures that this social
-preference between `a` and `c` holds in the original profile as well.
--/
-lemma decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
-    (socialWelfare : SWFunction) (coalition : Coalition Voter)
-    (h_unanimity : Unanimity socialWelfare)
-    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
-    {a b c : Alternative}
-    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
-    (h_weaklyDecisive : IsWeaklyDecisiveOver socialWelfare coalition a b) :
-    IsDecisiveOver socialWelfare coalition a c := by
-  classical
-  intro profile h_members
-  let memberRank : Alternative → Nat :=
-    fun x ↦ if x = a then 2 else if x = b then 1 else 0
-  let tiedRank : Alternative → Nat :=
-    fun x ↦ if x = b then 2 else if x = a ∨ x = c then 1 else 0
-  let aAboveCRank : Alternative → Nat :=
-    fun x ↦ if x = b then 2 else if x = a then 1 else 0
-  let cAboveARank : Alternative → Nat :=
-    fun x ↦ if x = b then 2 else if x = c then 1 else 0
-  have member_a_b : (Preference.ofRank memberRank).StrictlyPrefers a b := by
-    simp [memberRank, h_ab.symm]
-  have member_b_c : (Preference.ofRank memberRank).StrictlyPrefers b c := by
-    simp [memberRank, h_ab.symm, h_ac.symm, h_bc.symm]
-  have member_a_c : (Preference.ofRank memberRank).StrictlyPrefers a c := by
-    simp [memberRank, h_ac.symm, h_bc.symm]
-  have tied_b_a : (Preference.ofRank tiedRank).StrictlyPrefers b a := by
-    simp [tiedRank, h_ab]
-  have tied_b_c : (Preference.ofRank tiedRank).StrictlyPrefers b c := by
-    simp [tiedRank, h_bc.symm]
-  have tied_a_c : (Preference.ofRank tiedRank).weaklyPrefers a c := by
-    simp [tiedRank, h_ab, h_bc.symm]
-  have tied_c_a : (Preference.ofRank tiedRank).weaklyPrefers c a := by
-    simp [tiedRank, h_bc.symm, h_ab]
-  have aAboveC_b_a : (Preference.ofRank aAboveCRank).StrictlyPrefers b a := by
-    simp [aAboveCRank, h_ab]
-  have aAboveC_b_c : (Preference.ofRank aAboveCRank).StrictlyPrefers b c := by
-    simp [aAboveCRank, h_bc.symm, h_ac.symm]
-  have aAboveC_a_c : (Preference.ofRank aAboveCRank).StrictlyPrefers a c := by
-    simp [aAboveCRank, h_ab, h_bc.symm, h_ac.symm]
-  have cAboveA_b_a : (Preference.ofRank cAboveARank).StrictlyPrefers b a := by
-    simp [cAboveARank, h_ab, h_ac]
-  have cAboveA_b_c : (Preference.ofRank cAboveARank).StrictlyPrefers b c := by
-    simp [cAboveARank, h_bc.symm]
-  have cAboveA_c_a : (Preference.ofRank cAboveARank).StrictlyPrefers c a := by
-    simp [cAboveARank, h_bc.symm, h_ab, h_ac]
-  -- Keep the original comparison of `a` and `c` while putting `b` above `c`.
-  let adjustedProfile : Profile := fun voter ↦
-    if h_member : coalition voter then
-      Preference.ofRank memberRank
-    else if h_ac : (profile voter).weaklyPrefers a c then
-      if h_ca : (profile voter).weaklyPrefers c a then
-        Preference.ofRank tiedRank
-      else
-        Preference.ofRank aAboveCRank
-    else
-      Preference.ofRank cAboveARank
-  have h_adjusted_members_ab : ∀ voter, coalition voter →
-      (adjustedProfile voter).StrictlyPrefers a b := by
-    intro voter h_member
-    simpa only [dite_eq_ite, h_member, ↓reduceIte, adjustedProfile] using member_a_b
-  have h_adjusted_nonmembers_ba : ∀ voter, ¬ coalition voter →
-      (adjustedProfile voter).StrictlyPrefers b a := by
-    intro voter h_nonmember
-    by_cases h_ac_profile : (profile voter).weaklyPrefers a c
-    · by_cases h_ca_profile : (profile voter).weaklyPrefers c a
-      · simpa only [dite_eq_ite, h_nonmember, ↓reduceIte, h_ac_profile, h_ca_profile,
-          adjustedProfile] using tied_b_a
-      · simpa only [dite_eq_ite, h_nonmember, ↓reduceIte, h_ac_profile, h_ca_profile,
-          adjustedProfile] using aAboveC_b_a
-    · simpa only [dite_eq_ite, h_nonmember, ↓reduceIte, h_ac_profile, adjustedProfile]
-        using cAboveA_b_a
-  have h_adjusted_unanimous_bc : ∀ voter,
-      (adjustedProfile voter).StrictlyPrefers b c := by
-    intro voter
-    by_cases h_member : coalition voter
-    · simpa only [dite_eq_ite, h_member, ↓reduceIte, adjustedProfile] using member_b_c
-    · by_cases h_ac_profile : (profile voter).weaklyPrefers a c
-      · by_cases h_ca_profile : (profile voter).weaklyPrefers c a
-        · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
-            adjustedProfile] using tied_b_c
-        · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
-            adjustedProfile] using aAboveC_b_c
-      · simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, adjustedProfile]
-          using cAboveA_b_c
-  have h_profiles_agree : ∀ voter,
-      AgreeOnPair (profile voter) (adjustedProfile voter) a c := by
-    intro voter
-    by_cases h_member : coalition voter
-    · exact agreeOnPair_of_strictlyPrefers (h_members voter h_member) (by
-        simpa only [dite_eq_ite, h_member, ↓reduceIte, adjustedProfile] using member_a_c)
-    · by_cases h_ac_profile : (profile voter).weaklyPrefers a c
-      · by_cases h_ca_profile : (profile voter).weaklyPrefers c a
-        · have h_adjusted_ac :
-              (adjustedProfile voter).weaklyPrefers a c := by
-            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
-              adjustedProfile] using tied_a_c
-          have h_adjusted_ca :
-              (adjustedProfile voter).weaklyPrefers c a := by
-            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
-              adjustedProfile] using tied_c_a
-          exact ⟨⟨fun _ ↦ h_adjusted_ac, fun _ ↦ h_ac_profile⟩,
-            ⟨fun _ ↦ h_adjusted_ca, fun _ ↦ h_ca_profile⟩⟩
-        · have h_original : (profile voter).StrictlyPrefers a c :=
-            ⟨h_ac_profile, h_ca_profile⟩
-          have h_adjusted : (adjustedProfile voter).StrictlyPrefers a c := by
-            simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, h_ca_profile,
-              adjustedProfile] using aAboveC_a_c
-          exact agreeOnPair_of_strictlyPrefers h_original h_adjusted
-      · have h_ca_profile : (profile voter).weaklyPrefers c a := by
-          rcases (profile voter).total a c with h_ac | h_ca
-          · exact False.elim (h_ac_profile h_ac)
-          · exact h_ca
-        have h_original : (profile voter).StrictlyPrefers c a :=
-          ⟨h_ca_profile, h_ac_profile⟩
-        have h_adjusted : (adjustedProfile voter).StrictlyPrefers c a := by
-          simpa only [dite_eq_ite, h_member, ↓reduceIte, h_ac_profile, adjustedProfile]
-            using cAboveA_c_a
-        have h_agree_reverse := agreeOnPair_of_strictlyPrefers h_original h_adjusted
-        exact ⟨h_agree_reverse.2, h_agree_reverse.1⟩
-  have h_social_ab : (socialWelfare adjustedProfile).StrictlyPrefers a b :=
-    h_weaklyDecisive adjustedProfile h_adjusted_members_ab h_adjusted_nonmembers_ba
-  have h_social_bc : (socialWelfare adjustedProfile).StrictlyPrefers b c :=
-    h_unanimity adjustedProfile b c h_adjusted_unanimous_bc
-  have h_social_ac : (socialWelfare adjustedProfile).StrictlyPrefers a c :=
-    Preference.strictlyPrefers_trans (socialWelfare adjustedProfile)
-      h_social_ab h_social_bc
-  have h_social_agree :=
-    h_iia profile adjustedProfile a c h_profiles_agree
-  constructor
-  · exact h_social_agree.1.mpr h_social_ac.1
-  · intro h_social_ca
-    exact h_social_ac.2 (h_social_agree.2.mp h_social_ca)
-
-/--
-Field Expansion (weakly decisive): if a coalition is weakly decisive over
-one ordered pair of distinct alternatives, then it is decisive over every
-ordered pair of distinct alternatives.
-
-Uses the helper lemma `decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia`
-to upgrade from weak to strong decisiveness over a pair involving a third
-alternative, then uses `fieldExpansion` to upgrade to full decisiveness.
--/
-lemma fieldExpansion_of_weaklyDecisive
-    (socialWelfare : SWFunction) (coalition : Coalition Voter)
-    (h_unanimity : Unanimity socialWelfare)
-    (h_iia : IndependenceOfIrrelevantAlternatives socialWelfare)
-    {a b c : Alternative}
-    (h_ab : a ≠ b) (h_ac : a ≠ c) (h_bc : b ≠ c)
-    (h_weaklyDecisive : IsWeaklyDecisiveOver socialWelfare coalition a b) :
-    IsDecisive socialWelfare coalition := by
-  have h_decisive_ac :=
-    decisiveOver_of_weaklyDecisiveOver_of_unanimity_iia
-      socialWelfare coalition h_unanimity h_iia h_ab h_ac h_bc h_weaklyDecisive
-  exact fieldExpansion socialWelfare coalition h_unanimity h_iia
-    (a := a) (b := c) (c := b) h_ac h_ab h_bc.symm h_decisive_ac
+  -- The rankings are a > b > c, c > a > b, and b > c > a, respectively.
+  let firstRank (x : Alternative) : Nat := if x = a then 2 else if x = b then 1 else 0
+  let secondRank (x : Alternative) : Nat := if x = c then 2 else if x = a then 1 else 0
+  let outsideRank (x : Alternative) : Nat := if x = b then 2 else if x = c then 1 else 0
+  let profile : Profile := fun voter ↦
+    if firstPart voter then Preference.ofRank firstRank
+    else if secondPart voter then Preference.ofRank secondRank
+    else Preference.ofRank outsideRank
+  have notFirst (voter) (hs : secondPart voter) : ¬ firstPart voter :=
+    fun hf ↦ h_disjoint voter ⟨hf, hs⟩
+  have h_social_ab : (socialWelfare profile).StrictlyPrefers a b := by
+    apply h_decisive
+    intro voter hm
+    rcases (h_partition voter).mp hm with hf | hs
+    · simp [profile, hf, firstRank, h_ab.symm]
+    · simp [profile, notFirst voter hs, hs, secondRank, h_ac, h_bc, h_ab.symm]
+  by_cases h_social_ac : (socialWelfare profile).StrictlyPrefers a c
+  · refine Or.inl (weaklyDecisiveOver_of_polarizedProfile h_iia ?_ ?_ h_social_ac)
+    · intro voter hf
+      simp [profile, hf, firstRank, h_ac.symm, h_bc.symm]
+    · intro voter hf
+      by_cases hs : secondPart voter
+      · simp [profile, hf, hs, secondRank, h_ac]
+      · simp [profile, hf, hs, outsideRank, h_ab, h_ac, h_bc.symm]
+  · have h_social_ca : (socialWelfare profile).weaklyPrefers c a := by
+      by_contra hca
+      exact h_social_ac ⟨((socialWelfare profile).total a c).resolve_right hca, hca⟩
+    have h_social_cb :=
+      (socialWelfare profile).strictlyPrefers_trans_weak_left h_social_ca h_social_ab
+    refine Or.inr (weaklyDecisiveOver_of_polarizedProfile h_iia ?_ ?_ h_social_cb)
+    · intro voter hs
+      simp [profile, notFirst voter hs, hs, secondRank, h_bc, h_ab.symm]
+    · intro voter hs
+      by_cases hf : firstPart voter
+      · simp [profile, hf, firstRank, h_ab.symm, h_ac.symm, h_bc.symm]
+      · simp [profile, hf, hs, outsideRank, h_bc.symm]
 
 /--
 Group Contraction: if a coalition is decisive over an ordered pair of
@@ -708,18 +388,11 @@ theorem groupContraction
       (a := c) (b := b) (c := a)
       h_bc.symm h_ac.symm h_ab.symm h_second
 
-/--
-There exists a coalition of voters that is decisive, and that any other
-decisive coalition has cardinality at least as large as this one.
+/-! ### The full electorate, minimal coalitions, and dictatorship -/
 
-Unanimity guarantees that the full electorate is decisive. The proof makes
-use of `Finset` to represent coalitions, and the `Finset.exists_min_image`
-lemma to choose a coalition of minimum cardinality. This is necessary
-because the `Coalition` type is a function type, and therefore not finite even
-when the set of voters is finite, so some representation of coalitions as finite
-sets is needed to apply the finiteness argument. Since a finite
-electorate has only finitely many coalitions, one can therefore choose a
-decisive coalition of minimum cardinality.
+/--
+Among the decisive coalitions in a finite electorate, one has minimum cardinality.
+The full electorate supplies a candidate by unanimity.
 -/
 theorem exists_minimalDecisiveCoalition
     [Finite Voter] (socialWelfare : SWFunction)
@@ -741,23 +414,13 @@ theorem exists_minimalDecisiveCoalition
     apply h_unanimity profile a b
     intro voter
     exact h_members voter (Finset.mem_univ voter)
-  have h_candidates_nonempty : candidates.Nonempty := by
-    refine ⟨Finset.univ, Finset.mem_filter.mpr ⟨?_, h_full_decisive⟩⟩
-    exact Finset.mem_powerset.mpr (Finset.subset_univ Finset.univ)
-  obtain ⟨voters, h_voters_mem, h_minimal_card⟩ :=
-    Finset.exists_min_image candidates Finset.card h_candidates_nonempty
-  have h_voters_decisive :
-      IsDecisive socialWelfare (asCoalition voters) :=
-    (Finset.mem_filter.mp h_voters_mem).2
-  use voters
-  constructor
-  · exact h_voters_decisive
-  · intro other h_other_decisive
-    apply h_minimal_card other
-    apply Finset.mem_filter.mpr
-    constructor
-    · exact Finset.mem_powerset.mpr (Finset.subset_univ other)
-    · exact h_other_decisive
+  have mem_candidates (voters : Finset Voter) :
+      voters ∈ candidates ↔ IsDecisive socialWelfare (asCoalition voters) := by
+    simp [candidates]
+  obtain ⟨voters, h_mem, h_minimal⟩ := Finset.exists_min_image candidates Finset.card
+    ⟨Finset.univ, (mem_candidates Finset.univ).2 h_full_decisive⟩
+  exact ⟨voters, (mem_candidates voters).1 h_mem,
+    fun other h_other ↦ h_minimal other ((mem_candidates other).2 h_other)⟩
 
 /--
 A voter is a dictator exactly when their singleton coalition is decisive
@@ -772,15 +435,9 @@ theorem isDictator_iff_singletonCoalition_isDecisive
     apply h_dictator profile a b
     exact h_members voter rfl
   · intro h_decisive profile a b h_voter
-    by_cases h_ab : a = b
-    · subst b
-      exfalso
-      exact (profile voter).strictlyPrefers_irrefl a h_voter
-    · apply h_decisive a b h_ab profile
-      intro member h_member
-      change member = voter at h_member
-      subst member
-      exact h_voter
+    have h_ab : a ≠ b := fun h ↦ (profile voter).strictlyPrefers_irrefl a (h ▸ h_voter)
+    exact h_decisive a b h_ab profile fun _ h_member ↦
+      (show _ = voter from h_member).symm ▸ h_voter
 
 /--
 Unanimity makes the full electorate decisive, without any restriction on
@@ -790,10 +447,8 @@ theorem all_voters_decisive_of_unanimity
     (socialWelfare : SWFunction)
     (h_unanimity : Unanimity socialWelfare)
     : IsDecisive socialWelfare allVotersCoalition := by
-  intro a b _ profile h_members
-  apply h_unanimity profile a b
-  intro voter
-  exact h_members voter trivial
+  exact fun a b _ profile h_members ↦
+    h_unanimity profile a b fun voter ↦ h_members voter trivial
 
 /--
 Unanimity makes the full electorate weakly decisive; in this case the non-member
@@ -803,9 +458,7 @@ theorem all_voters_weaklyDecisive_of_unanimity
     (socialWelfare : SWFunction)
     (h_unanimity : Unanimity socialWelfare)
     : IsWeaklyDecisive socialWelfare allVotersCoalition := by
-  intro a b _ profile h_members _
-  apply h_unanimity profile a b
-  intro voter
-  exact h_members voter trivial
+  exact fun a b hab profile h_members _ ↦
+    all_voters_decisive_of_unanimity socialWelfare h_unanimity a b hab profile h_members
 
 end

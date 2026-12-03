@@ -1,0 +1,316 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,array}
+\usepackage[hidelinks]{hyperref}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{definition}{Definition}
+\newcommand{\W}{\mathcal W}
+\newcommand{\PP}{\mathcal P}
+\newcommand{\D}{\mathrm D}
+\newcommand{\AD}{\mathrm{AD}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{1.5em}
+\title{\vspace{-2em}Arrow's Impossibility Theorem\\\large Mathematical Proof and Formalization in Lean 4}
+\author{Alan Joseph, alanjose}\date{}
+\begin{document}
+\maketitle\vspace{-2em}
+\section{Mathematical foundations}
+A binary relation on a set $X$ is a subset $R\subseteq X\times X$, where $X\times X=\{(x,y):x,y\in X\}$. We write $xRy$ for $(x,y)\in R$. A relation is \emph{complete} if $\forall x,y\in X,\ xRy\lor yRx$, and \emph{transitive} if $\forall x,y,z\in X,\ (xRy\land yRz)\Rightarrow xRz$. Completeness implies reflexivity ($\forall x\in X,\ xRx$). We do not require antisymmetry, since distinct alternatives may be equally desirable.
+\begin{definition} A weak preference ordering is a complete, transitive relation $\succeq$ on $X$. Write $\W(X)$ for the set of all such relations. Its strict and indifferent parts are defined by
+\[x\succ y\iff x\succeq y\land\neg(y\succeq x),\qquad x\sim y\iff x\succeq y\land y\succeq x.\]
+\end{definition}
+For example, $a\succ b\sim c\succ d$ ranks $a$ first, $b,c$ jointly second, and $d$ last. Completeness ensures exactly one of $x\succ y$, $y\succ x$, or $x\sim y$ holds: the two weak comparisons have truth values $(1,0),(0,1)$, or $(1,1)$, respectively. In particular, strict preference is asymmetric and irreflexive, and $\neg(x\succ y)$ implies $y\succeq x$.
+\begin{lemma}[Mixed and strict transitivity]\label{mixed}
+For any weak ordering, $x\succeq y\succ z$ or $x\succ y\succeq z$ implies $x\succ z$. In particular, $x\succ y\succ z$ implies $x\succ z$.
+\end{lemma}
+\begin{proof} In either case, weak transitivity yields $x\succeq z$. If $z\succeq x$, then in the first case $z\succeq x\succeq y$ contradicts $y\succ z$; in the second case $y\succeq z\succeq x$ contradicts $x\succ y$. Thus $\neg(z\succeq x)$, proving $x\succ z$. Strict transitivity follows because strict preference implies weak preference.
+\end{proof}
+\section{The aggregation model}
+Let $N$ be a finite nonempty electorate and $X$ a set containing at least three distinct alternatives. A preference profile is a function $P:N\to\W(X)$. Write $\PP$ for the type of these functions and $\succeq_i^P$ for $P(i)$. A social welfare function is a map $F:\PP\to\W(X)$. Write $\succeq_P=F(P)$, with strict part $\succ_P$. The output of $F$ is an entire ordering over the alternatives.
+
+\subsection*{The Lean interface}
+The structure \texttt{Preference} in \texttt{Basic.lean} stores
+\texttt{weaklyPrefers} and proofs of \texttt{refl}, \texttt{trans}, and
+\texttt{total}. The strict relation is the definition \texttt{StrictlyPrefers}.
+In the Lean code, the two mixed cases of Lemma~\ref{mixed} are
+\texttt{Preference.strictlyPrefers\_\allowbreak{}trans\_\allowbreak{}weak\_\allowbreak{}left} and its right-hand
+counterpart. Strict transitivity combines the two social comparisons in the expansion argument below.
+
+The abbreviations \texttt{PreferenceProfile} and \texttt{SocialWelfareFunction}
+implement the two function types above. The predicate
+\texttt{AtLeastThreeAlternatives} supplies three witnesses and all three
+pairwise inequalities. The proof can unpack those witnesses directly,
+and no enumeration of the alternative type is required.
+
+\section{Motivation and axioms}
+Pairwise majority rule illustrates the difficulty. In the following profile, each voter is transitive, but majority comparisons form a cycle.
+\begin{center}
+\begin{tabular}{ccc}\toprule Voter 1&Voter 2&Voter 3\\\midrule $a$&$b$&$c$\\$b$&$c$&$a$\\$c$&$a$&$b$\\\bottomrule\end{tabular}
+\end{center}
+This is the Condorcet paradox: $a\succ_M b\succ_M c\succ_M a$ violates transitivity. Arrow's theorem gives a restriction on every aggregation rule of the specified type.
+
+\textbf{Unrestricted domain (UD).} Every profile in $\PP$ is admissible.
+
+\textbf{Collective rationality (CR).} For every $P\in\PP$, $F(P)$ is complete and transitive. These first two axioms are encoded in the type of $F$.
+
+\textbf{Pareto (P).} For every $P\in\PP$ and $x,y\in X$,
+\[(\forall i\in N,\ x\succ_i^P y)\Longrightarrow x\succ_P y.\]
+This is the predicate \texttt{Unanimity}.
+
+\textbf{Independence of irrelevant alternatives (IIA).} Write
+$R\equiv_{x,y}R'$ when $xRy\leftrightarrow xR'y$ and
+$yRx\leftrightarrow yR'x$. This is \texttt{Basic.lean}'s \texttt{AgreeOnPair}. For every
+$P,Q\in\PP$ and every $x,y\in X$, IIA says
+\[
+\bigl(\forall i\in N,\ \succeq_i^P\equiv_{x,y}\succeq_i^Q\bigr)
+\Longrightarrow \succeq_P\equiv_{x,y}\succeq_Q.
+\]
+Thus preserving each individual's comparison of a pair preserves society's comparison, including ties. For example, Borda scoring (2,1,0 points) violates IIA: the profiles $(acb,acb,bac)$ and $(abc,abc,bca)$ preserve every voter's $a$ versus $b$ comparison, but their scores for $(a,b)$ change from $(5,2)$ to $(4,4)$.
+
+\textbf{Non-dictatorship (ND).} A dictator is a fixed $d\in N$ such that
+\[\forall P\in\PP\ \forall x,y\in X,\quad x\succ_d^P y\Rightarrow x\succ_P y.\]
+\texttt{Basic.lean} calls this predicate \texttt{IsDictator}. The definition of \texttt{NonDictatorship} is $\neg\exists d\in N,\ \text{$d$ is a dictator}$. Dictatorship does not constrain society when $d$ is indifferent.
+\begin{theorem}[Arrow~\cite{arrow}]\label{arrow} No social welfare function satisfies UD, CR, Pareto, IIA and ND simultaneously when $N$ is finite and nonempty and $|X|\ge3$. Equivalently, every $F:\PP\to\W(X)$ satisfying Pareto and IIA has a dictator.\end{theorem}
+
+\section{Decisive coalitions and expansion}
+Fix $F:\PP\to\W(X)$ satisfying Pareto and IIA for the remainder of the proof.
+The argument uses the decisive-coalition method of field expansion and group
+contraction, as developed in the social choice literature~\cite{arrow,sen}. A coalition is a subset $S\subseteq N$. For $x,y\in X$, define
+\begin{align*}
+\AD(S;x,y)&\iff \forall P\in\PP,\ \big[(\forall i\in S,\ x\succ_i^P y)\land
+(\forall j\notin S,\ y\succ_j^P x)\big]\Rightarrow x\succ_P y,\\
+\D(S;x,y)&\iff \forall P\in\PP,\ (\forall i\in S,\ x\succ_i^P y)\Rightarrow x\succ_P y,\\
+\D(S)&\iff \forall x,y\in X,\ x\ne y\Rightarrow \D(S;x,y).
+\end{align*}
+The first two formulas are \texttt{IsWeaklyDecisiveOver} and
+\texttt{IsDecisiveOver}. The all-pairs forms quantify over distinct alternatives and are named \texttt{IsWeaklyDecisive}
+and \texttt{IsDecisive}. The weak condition tests only polarized profiles.
+The strong condition applies when members support $x$ over $y$ and outsiders
+have arbitrary comparisons. Unanimity makes the full electorate decisive
+in both senses.
+
+\subsection{From weak decisiveness on $(a,b)$ to strong decisiveness on $(a,c)$}
+Take distinct $a,b,c$ and assume $\AD(S;a,b)$. To prove $\D(S;a,c)$, start with
+an arbitrary profile $P$ in which $S$ strictly prefers $a$ to $c$. Define an
+adjusted profile $Q$ by the following orders.
+\begin{center}
+\begin{tabular}{ll}
+\toprule Group and comparison in $P$ & Ranking in $Q$\\\midrule
+$i\in S$ & $a\succ b\succ c$\\
+$i\notin S$, $a\succ_i^P c$ & $b\succ a\succ c$\\
+$i\notin S$, $c\succ_i^P a$ & $b\succ c\succ a$\\
+$i\notin S$, $a\sim_i^P c$ & $b\succ a\sim c$\\\bottomrule
+\end{tabular}
+\end{center}
+The pair $(a,b)$ in $Q$ is polarized by $S$, so $a\succ_Q b$ by weak
+decisiveness. Every voter in $Q$ ranks $b$ strictly above $c$, so Pareto gives
+$b\succ_Q c$. Strict transitivity gives $a\succ_Q c$. Every row preserves
+both directions of $(a,c)$ from $P$ to $Q$, including the tied row, so
+IIA gives $a\succ_P c$. This is the construction in the theorem
+\texttt{decisiveOver\_\allowbreak{}of\_\allowbreak{}weaklyDecisiveOver\_\allowbreak{}of\_\allowbreak{}unanimity\_\allowbreak{}iia}.
+
+The rank functions that implement these rows are total on $X$. The
+member row gives $a,b,c$ ranks $2,1,0$. For outsiders, $b$ receives rank $2$,
+$a$ receives rank $1$ exactly when $a\succeq_i^P c$, and $c$ receives rank $1$
+exactly when $c\succeq_i^P a$. All otherwise unassigned ranks are $0$. The tied
+row follows directly because both weak comparisons hold.
+
+\section{Pair transfer and field expansion}
+\subsection{Strong transfers}
+Strong decisiveness over $(a,b)$ implies weak decisiveness over that pair
+because the extra opposition hypothesis can be dropped. Applying the shared
+construction above gives $\D(S;a,c)$. This is the second-coordinate transfer,
+\texttt{decisiveOver\_\allowbreak{}secondAlternative\_\allowbreak{}of\_\allowbreak{}unanimity\_\allowbreak{}iia}.
+
+The first-coordinate transfer uses reversal. Define $R^{\mathrm{op}}$ by
+$xR^{\mathrm{op}}y\iff yRx$, reverse profiles pointwise, and set
+$G(P)=F(P^{\mathrm{op}})^{\mathrm{op}}$. Reversing twice restores the original
+relation. For unanimity under $G$, unanimity on $(x,y)$ at $P$ becomes
+unanimity on $(y,x)$ at $P^{\mathrm{op}}$, and reversing the collective result
+gives the desired comparison. For IIA, agreement on $(x,y)$ at the original
+profiles gives agreement on $(y,x)$ at the reversed profiles. Apply $F$'s IIA
+to that reversed pair and reverse the resulting social comparisons.
+The same change of profile and pair carries decisive pairs between the two rules:
+\[
+\D_F(S;a,b)\longrightarrow\D_G(S;b,a)
+\longrightarrow\D_G(S;b,c)\longrightarrow\D_F(S;c,b).
+\]
+The middle arrow is the second-coordinate transfer for $G$. The last arrow
+uses pointwise double reversal, proved in \texttt{reverseProfile\_reverse}.
+This makes the two transfers share a single tie-sensitive construction.
+
+\subsection{Strong and weak starting points for field expansion}
+In \texttt{fieldExpansion}, let $L$ and $R$ denote the strong first- and
+second-coordinate transfers. From $(a,b)$ the proof builds the reverse pair
+along $(a,b)\xrightarrow{L}(c,b)\xrightarrow{R}(c,a)\xrightarrow{L}(b,a)$.
+For a target $(x,y)$ with $x\ne y$, the Lean code splits first on $x=b$ and then,
+if needed, on $x=a$.
+If $x=a$, it already has $(a,b)$ and can replace $b$ by $y$ when needed.
+If $x=b$, the same argument uses $(b,a)$. Otherwise it first obtains $(x,b)$
+using $L$, then applies $R$ when $y\ne b$. A local wrapper for $R$ handles the equality case by reusing the known pair,
+so the transfer lemma itself is called only on distinct triples.
+
+The wrapper \texttt{fieldExpansion\_\allowbreak{}of\_\allowbreak{}weaklyDecisive} takes a weak
+decisive pair $(a,b)$, upgrades it to the strong pair $(a,c)$ using the
+adjusted profile of the previous section, and calls \texttt{fieldExpansion}
+with $b$ as the third alternative. It concludes $\D(S)$ immediately.
+
+\section{Group contraction}
+\begin{lemma}[Weak group contraction]\label{contract}
+If $\D(S;a,b)$ and $S=A\sqcup B$, then $\AD(A;a,c)$ or $\AD(B;c,b)$ for a third alternative $c$.
+\end{lemma}
+\begin{proof} Let $C=N\setminus S$. Choose distinct $a,b,c$ and construct $P$ as follows:
+\begin{center}\begin{tabular}{ccc}\toprule $A$&$B$&$C$\\\midrule $a$&$c$&$b$\\$b$&$a$&$c$\\$c$&$b$&$a$\\\bottomrule\end{tabular}\end{center}
+Members of $S$ strictly prefer $a$ to $b$, so $a\succ_P b$.
+In Lean we represent the partition by a pointwise membership equivalence
+and a separate disjointness hypothesis. Disjointness ensures, for instance,
+that a voter in $B$ uses the $B$ ranking when the profile tests membership
+in $A$ first. Both branches use the same lemma to transfer a social
+comparison from one polarized profile to all profiles with that split.
+
+\emph{Case 1: $a\succ_P c$.} Exactly $A$ supports $a$ over $c$, and all others strictly prefer $c$ over $a$. For any profile polarized by $A$ on $(a,c)$, each voter agrees with $P$ on both directions of this pair. IIA transfers $a\succ_P c$ to that profile. Hence $\AD(A;a,c)$.
+
+\emph{Case 2: $\neg(a\succ_P c)$.} Completeness implies $c\succeq_P a$. Mixed transitivity applied to $c\succeq_P a\succ_P b$ gives $c\succ_P b$. Exactly $B$ supports $c$ over $b$, with all others strictly opposed. IIA transfers this strict social comparison to every profile polarized by $B$ on $(c,b)$. Thus $\AD(B;c,b)$.
+\end{proof}
+\begin{lemma}[Strong group contraction]\label{strongcontract}
+If $\D(S)$ and $S=A\sqcup B$, then $\D(A)$ or $\D(B)$.
+\end{lemma}
+\begin{proof} Apply \texttt{groupContraction\_\allowbreak{}weaklyDecisive} to the strong hypothesis on
+$(a,b)$. In either branch, \texttt{groupContraction} applies
+\texttt{fieldExpansion\_\allowbreak{}of\_\allowbreak{}weaklyDecisive}, choosing the remaining member
+of $\{a,b,c\}$ as the third alternative. The weak contraction lemma itself
+takes IIA and the strong decisive pair as hypotheses. Pareto enters the
+wrapper through field expansion.\end{proof}
+
+\section{Finite descent and formalization architecture}
+\begin{proof}[Proof of Theorem~\ref{arrow}]
+Unanimity makes the electorate decisive, so we may choose a decisive set
+$S^*$ of minimum size. If $S^*=\varnothing$, consider the constant rank-zero
+profile. The membership premise holds vacuously for both $(a,b)$ and $(b,a)$.
+Decisiveness would force both strict social comparisons at the same profile,
+contradicting asymmetry.
+
+Choose $d\in S^*$ and partition $S^*$ into $\{d\}$ and $S^*\setminus\{d\}$.
+Group contraction makes one part decisive. The erased coalition has smaller
+cardinality by \texttt{Finset.card\_\allowbreak{}erase\_\allowbreak{}lt\_\allowbreak{}of\_\allowbreak{}mem}, so minimality rules it
+out. The remaining branch gives decisiveness of $\{d\}$ directly, and
+\texttt{isDictator\_\allowbreak{}iff\_\allowbreak{}singletonCoalition\_\allowbreak{}isDecisive} gives a dictator.
+That equivalence uses singleton membership to identify the supporting voter
+with $d$. Strict irreflexivity handles equal alternatives, which appear in the
+quantification for dictatorship. Non-dictatorship rules out the resulting
+existential witness and yields impossibility.
+\end{proof}
+
+\subsection{Organization of the Lean project}
+The implementation separates the mathematical interface from the coalition machinery and the final theorem. The following table describes the responsibilities of the three files (names in typewriter font are reported identifiers).
+\begin{center}\small\begin{tabular}{>{\raggedright\arraybackslash}p{.30\linewidth}p{.63\linewidth}}\toprule File & Responsibility\\\midrule
+\texttt{Basic.lean}&Complete preorders, \texttt{StrictlyPrefers}, profiles, social welfare functions, at least three alternatives, unanimity, IIA, dictatorship and non-dictatorship.\\
+\texttt{Decisiveness.lean}&Coalition definitions, reversal of profiles and rules, rank-built profiles, pair transfer, \texttt{fieldExpansion}, contraction, minimum cardinality and singleton equivalence.\\
+\texttt{ArrowsImpossibility.lean}&Positive dictatorship theorem and the impossibility corollary.\\\bottomrule\end{tabular}\end{center}
+The positive theorem is
+\texttt{dictatorship\_\allowbreak{}under\_\allowbreak{}unanimity\_\allowbreak{}and\_\allowbreak{}iia}.
+It returns an existential witness of dictatorship for any welfare function
+satisfying the hypotheses. The statement of \texttt{arrow\_impossibility}
+negates the existence of a welfare function satisfying all three conditions.
+
+
+\section{Representation and Mathlib adaptations}
+\subsection{Abstract types and complete preorders}
+The voter type lives in universe \texttt{v} and the alternative type in universe \texttt{u}. Section variables and local notation avoid repeated parameters without specializing either type. A preference packages a reflexive, transitive and total weak relation. Deriving strict preference from the weak relation guarantees consistency by definition. Profiles are total functions from voters to preferences, and a social welfare function maps profiles to preferences. Consequently unrestricted domain and collective rationality are type-level requirements rather than additional hypotheses.
+
+The mathematical set notation $S\subseteq N$ corresponds to \verb|Coalition Voter := Voter -> Prop| in Lean (here and below, code-like descriptions are explanatory rather than complete declarations). Predicate coalitions allow the general expansion and contraction theory to avoid finiteness assumptions. Weak and strong decisiveness remain separate because polarized witnesses are easier to construct than arbitrary profiles, while strong decisiveness is the natural statement for dictatorship.
+\subsection{Rank construction and equality of preferences}
+\texttt{Preference.ofRank} builds a complete preorder from a function $r:X\to\mathbb N$, using $x\succeq y$ iff $r(y)\le r(x)$. Reflexivity, transitivity and totality follow from the corresponding natural-number order laws. Its strict relation satisfies $x\succ y\iff r(y)<r(x)$. The contraction proof uses these rank functions:
+\begin{center}\begin{tabular}{lrrrr}\toprule Group & $r(a)$ & $r(b)$ & $r(c)$ & other\\\midrule $A$&2&1&0&0\\$B$&1&0&2&0\\$C$&0&2&1&0\\\bottomrule\end{tabular}\end{center}
+This avoids having to prove the preorder laws separately for every constructed profile. Equal ranks encode indifference, including the tied bottom class. The rank comparison simp lemmas reduce the remaining obligations to elementary inequalities and case distinctions.
+
+The extensionality theorem \texttt{Preference.ext}, tagged \texttt{@[ext]}, identifies preferences whose weak relations agree on every pair. Pointwise logical equivalence becomes equality of propositions by \texttt{propext}; function extensionality then gives equality of the relations, and proof irrelevance identifies the accompanying law proofs. This is particularly useful for showing that double reversal recovers the original preference and, by function extensionality, the original profile.
+\subsection{Pair agreement and reversal}
+\texttt{AgreeOnPair} is defined on two preferences, requiring equivalence of both weak comparisons on the chosen pair. IIA applies this same predicate pointwise to individual preferences and then to the two social preferences. The earlier profile-level formulation was revised to avoid duplicating this logic. Strict agreement implies pair agreement because a strict comparison fixes both weak truth values. A private helper factors out this repeated construction. Reversal preserves pair agreement and lets the first-coordinate transfer reuse the second-coordinate transfer.
+
+\section{Finite machinery, automation, and verification}
+\subsection{Bridging predicates and finite sets}
+A predicate coalition does not directly carry a cardinality. The minimum argument introduces a finite enumeration using \texttt{Fintype.ofFinite}, then considers the powerset of the universal finite set of voters. Each candidate \texttt{Finset Voter} is interpreted as the predicate $i\mapsto i\in S$. The decisive candidates form a nonempty finite family because the universal set is decisive by unanimity. Mathlib's \texttt{Finset.exists\_\allowbreak{}min\_\allowbreak{}image} selects a candidate minimizing cardinality. The public results assume \texttt{[Finite Voter]}, a proposition asserting
+finiteness. Locally, \texttt{Fintype.ofFinite} provides the enumeration
+required by \texttt{Finset.univ}, and \texttt{classical} supplies decidability
+for equality and for filtering by the decisiveness predicate. The root
+theorems also declare \texttt{[Nonempty Voter]}. The proof extracts an actual
+voter from the nonempty minimum set. The minimum is shown nonempty by strict asymmetry at the constant profile; erasing a chosen member strictly decreases cardinality. The singleton-versus-remainder split then follows the mathematical proof above. This localizes the representation conversion and the finite-set API to the only stage requiring cardinality.
+\subsection{Automation and proof engineering}
+The simplifier is most effective once the profile construction exposes small
+natural-number comparisons. The weak and strict comparison lemmas for
+\texttt{Preference.ofRank} carry \texttt{@[simp]} tags. In the expansion proof,
+for example, the strict goal $b\succ c$ for a coalition member becomes
+$r(c)<r(b)$. The local membership and distinctness hypotheses select the
+branches of the rank function, and \texttt{simp} closes $0<1$. For outsiders,
+the proof splits on the two weak comparisons of $a,c$. Lean sees four logical
+branches. \texttt{simp\_all} uses completeness to close the branch where both
+comparisons are false, and checks pair agreement in each remaining branch.
+The reversal equivalence is also tagged \texttt{@[simp]}, and the
+\texttt{@[ext]} theorem for preferences reduces equality to pointwise
+equivalence of their weak relations. The refactored proofs rely on these
+lemmas, ordinary tactics, and the existing Mathlib API.
+
+\subsection{What the formalization exposed}
+The delicate part of the proof is designing a profile with several properties
+at once. A verbal ranking argument can hide the obligation to preserve
+each direction of a weak comparison. Encoding those directions as two rank
+tests makes the indifference case explicit. Once that construction is proved,
+reversal and the implication from strong to weak decisiveness let the two
+coordinate transfers share it. The separation is mathematical as well as
+organizational. One lemma removes polarization for a specific pair, and field
+expansion then removes the dependence on the pair.
+
+Contraction revealed a second subtle point. The failure of a strict comparison
+only gives a reverse \emph{weak} comparison, so the transitivity step must
+accept one weak and one strict premise. Once that lemma and a reusable IIA
+transport lemma are available, the two branches of contraction have the same
+shape. The finite descent is comparatively short. It needs only the finset
+minimum and erase lemmas, and it proves dictatorship directly from the
+singleton branch.
+
+\subsection{Verification}
+The final project was checked with \texttt{lake build} using the repository's
+Lean and Mathlib pin, \texttt{v4.36.0-rc1}. The axiom dependencies of the
+two final theorems were also checked with \texttt{\#print axioms}. Both list
+\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+Neither lists \texttt{sorryAx}.
+
+\clearpage
+\section*{Collaboration statement}
+This project was completed alone (no other members in the group).
+The mathematical references for the decisive-coalition
+method are Arrow and Sen~\cite{arrow,sen}. The finite-set part of the
+formalization uses Mathlib~\cite{mathlib}, including the powerset and minimum
+modules credited to Mario Carneiro and the cardinality module credited to
+Leonardo de Moura and Jeremy Avigad.
+
+\section*{AI-use statement}
+OpenAI Codex assisted with Lean proof cleanup and refactoring, including
+consolidating the profile constructions and IIA arguments, offering suggestions for particular proof steps in the field expansion and group contraction
+lemmas, and revising this report against the Lean source. Lean checked the resulting formal proofs through the project
+build.
+
+\begin{thebibliography}{9}
+\bibitem{arrow}
+Kenneth J. Arrow.
+\emph{Social Choice and Individual Values}.
+John Wiley \& Sons, 1951.
+\href{https://cowles.yale.edu/sites/default/files/2022-09/m12-all.pdf}{Cowles Foundation edition}.
+
+\bibitem{sen}
+Amartya Sen.
+\emph{Collective Choice and Social Welfare: An Expanded Edition}.
+Harvard University Press, 2017. First published in 1970.
+\href{https://doi.org/10.4159/9780674974616}{DOI: 10.4159/9780674974616}.
+
+\bibitem{mathlib}
+The mathlib Community.
+The Lean mathematical library.
+In \emph{Proceedings of the 9th ACM SIGPLAN International Conference on
+Certified Programs and Proofs}, 2020.
+\href{https://arxiv.org/abs/1910.09336}{arXiv:1910.09336}.
+\end{thebibliography}
+\end{document}
